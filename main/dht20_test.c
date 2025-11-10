@@ -8,14 +8,11 @@ static const char *TAG = "MAIN";
 
 void app_main(void)
 {
-    i2c_master_bus_handle_t bus_handle;
-    i2c_master_dev_handle_t dev_handle;
-    float temp, hum;
-
-    ESP_ERROR_CHECK(dht20_init(&bus_handle, &dev_handle));
+    ESP_ERROR_CHECK(dht20_init_auto());
 
     while (1) {
-        if (dht20_read(dev_handle, &temp, &hum) == ESP_OK) {
+        float temp, hum;
+        if (dht20_read_auto(&temp, &hum) == ESP_OK) {
             ESP_LOGI(TAG, "Temperatura: %.2f °C, Humidade: %.2f %%", temp, hum);
         } else {
             ESP_LOGW(TAG, "Falha ao ler o DHT20");
