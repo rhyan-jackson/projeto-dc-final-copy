@@ -21,7 +21,7 @@
 static i2c_master_bus_handle_t bus_handle;
 static i2c_master_dev_handle_t dev_handle;
 
-static uint8_t dht20_crc8(const uint8_t *data, size_t len)
+static uint8_t dht20_crc8(const uint8_t *data, size_t len) // TODO: Estudar como funciona o crc8 a partir do manual (documentar)
 {
     uint8_t crc = 0xFF;
     for (size_t i = 0; i < len; i++) {
@@ -35,7 +35,7 @@ static uint8_t dht20_crc8(const uint8_t *data, size_t len)
 
 static esp_err_t dht20_send_measure_command(void)
 {
-    uint8_t cmd[3] = {DHT20_MEASURE_CMD_0, DHT20_MEASURE_CMD_1, DHT20_MEASURE_CMD_2};
+    uint8_t cmd[3] = {DHT20_MEASURE_CMD_0, DHT20_MEASURE_CMD_1, DHT20_MEASURE_CMD_2}; // TODO: Verificar estrutura do cmd (documentar)
     return i2c_master_transmit(dev_handle, cmd, 3, I2C_TIMEOUT_TICKS);
 }
 
@@ -74,7 +74,7 @@ esp_err_t dht20_read_auto(float *temperature_c, float *humidity_percent)
     vTaskDelay(pdMS_TO_TICKS(DHT20_MEASURE_DELAY_MS));
     ESP_RETURN_ON_ERROR(dht20_read_raw(raw), TAG, "Falha ao ler sensor");
 
-    uint8_t crc = dht20_crc8(raw, DHT20_READ_LEN - 1);
+    uint8_t crc = dht20_crc8(raw, DHT20_READ_LEN - 1); // TODO: Verificar por que é -1 (documentar)
     if (crc != raw[DHT20_READ_LEN - 1]) {
         ESP_LOGW(TAG, "CRC inválido");
         return ESP_ERR_INVALID_CRC;

@@ -4,6 +4,8 @@
 #include "esp_log.h"
 #include "dht20.h"
 
+// TODO: Criar uma Task para o sensor e fazer ele rodar somente nessa TASK e implementar outra TASK que lê as informações que o DHT leu de uma estrutura.
+
 static const char *TAG = "MAIN";
 
 void app_main(void)
