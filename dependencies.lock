@@ -1,0 +1,16 @@
+dependencies:
+  idf:
+    source:
+      type: idf
+    version: 5.5.1
+  sd_card:
+    dependencies: []
+    source:
+      path: /home/rhyan/esp/v5.5.1/esp-idf/examples/storage/sd_card/sdmmc/components/sd_card
+      type: local
+    version: '*'
+direct_dependencies:
+- sd_card
+manifest_hash: e28de5c308a7c5d70568f24020b5f2513243e0b0a54b52b97c52e59becfee64c
+target: esp32c6
+version: 2.0.0

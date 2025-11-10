@@ -1,0 +1,42 @@
+# components/dht20/Kconfig
+
+menu "DHT20 sensor driver"
+
+    menuconfig DHT20_ENABLED
+        bool "Enable DHT20 driver"
+        default y
+        help
+            Enable or disable the DHT20 sensor driver component.
+
+    if DHT20_ENABLED
+
+        config DHT20_I2C_PORT
+            int "DHT20 I2C port number"
+            range 0 1
+            default 0
+            help
+                I2C controller port used by the DHT20 (e.g. 0 or 1).
+
+        config DHT20_I2C_SCL_GPIO
+            int "DHT20 I2C SCL GPIO number"
+            range 0 48
+            default 7
+            help
+                GPIO number used for DHT20 I2C SCL.
+
+        config DHT20_I2C_SDA_GPIO
+            int "DHT20 I2C SDA GPIO number"
+            range 0 48
+            default 6
+            help
+                GPIO number used for DHT20 I2C SDA.
+
+        config DHT20_I2C_FREQ_HZ
+            int "DHT20 I2C clock frequency (Hz)"
+            default 100000
+            help
+                I2C bus frequency for DHT20 communication (in Hertz).
+
+    endif # DHT20_ENABLED
+
+endmenu
