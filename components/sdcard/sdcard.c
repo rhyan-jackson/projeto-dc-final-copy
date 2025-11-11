@@ -9,7 +9,7 @@
 #include "sdmmc_cmd.h"
 #include "driver/spi_common.h"
 
-static const char *TAG = "sd_card";
+static const char *TAG = "sdcard";
 #define SD_MOUNT_POINT "/sdcard"
 
 #define SD_PIN_MISO  CONFIG_SDCARD_PIN_MISO

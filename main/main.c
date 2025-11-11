@@ -1,53 +1,79 @@
+// main.c — exemplo mínimo usando sdservice (sem sdcard.h)
+
 #include <stdio.h>
+#include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
 
-#include "dht20.h"
-#include "sdcard.h"
+#include "cJSON.h"
+#include "sdservice.h"
 
 static const char *TAG = "MAIN";
 
+static const char* sd_status_str(sd_status_t s) {
+    switch (s) {
+        case SD_STATUS_OK:              return "OK";
+        case SD_STATUS_ERR_NOT_MOUNTED: return "NOT_MOUNTED";
+        case SD_STATUS_ERR_IO:          return "IO";
+        case SD_STATUS_ERR_TIMEOUT:     return "TIMEOUT";
+        case SD_STATUS_ERR_INVALID_ARG: return "INVALID_ARG";
+        case SD_STATUS_ERR_BUSY:        return "BUSY";
+        case SD_STATUS_ERR_NO_SPACE:    return "NO_SPACE";
+        case SD_STATUS_ERR_INTERNAL:    return "INTERNAL";
+        case SD_STATUS_ERR_PARSE_JSON:  return "PARSE_JSON";
+        default:                        return "UNKNOWN";
+    }
+}
+
 void app_main(void)
 {
-
-    // * Initialization area
-
-    // DHT20 Initialization
-    ESP_ERROR_CHECK(dht20_init_auto());
-
-    // Initialize and mount SD card
-    esp_err_t ret = sdcard_init();
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to init SD card");
+    /* Inicializa o serviço SD (task + fila + montagem do cartão) */
+    if (sd_service_init() != ESP_OK) {
+        ESP_LOGE(TAG, "sd_service_init falhou");
+        vTaskDelay(pdMS_TO_TICKS(2000));
         return;
     }
 
-    // Example: write some log lines
-    sdcard_write_line("/sdcard/log.txt", "System boot");
-    sdcard_write_line("/sdcard/log.txt", "Another log line");
+    /* Registo assíncrono de arranque em ficheiro de log */
+    sd_log_line_async("/sdcard/app.log", "BOOT OK");
 
-    // Example: read a small config file
-    char config_buf[256];
-    if (sdcard_read_file("/sdcard/config.txt", config_buf, sizeof(config_buf)) == ESP_OK) {
-        ESP_LOGI(TAG, "Config content:\n%s", config_buf);
+    /* Leitura e parse de ficheiro JSON de configuração */
+    char   json_buf[2048];
+    cJSON *root = NULL;
+
+    sd_status_t st = sd_read_json_sync("/sdcard/config.json",
+                                       json_buf,
+                                       sizeof(json_buf),
+                                       pdMS_TO_TICKS(2000),
+                                       &root);
+
+    if (st != SD_STATUS_OK) {
+        ESP_LOGE(TAG, "sd_read_json_sync falhou (%s)", sd_status_str(st));
     } else {
-        ESP_LOGW(TAG, "Config file not found or failed to read");
+        /* Exemplo de extração de campos do JSON */
+        cJSON *dev = cJSON_GetObjectItem(root, "deviceName");
+        cJSON *smp = cJSON_GetObjectItem(root, "samplingMs");
+
+        if (cJSON_IsString(dev)) {
+            ESP_LOGI(TAG, "deviceName = %s", dev->valuestring);
+        } else {
+            ESP_LOGW(TAG, "deviceName ausente ou inválido");
+        }
+
+        if (cJSON_IsNumber(smp)) {
+            ESP_LOGI(TAG, "samplingMs = %d", smp->valueint);
+        } else {
+            ESP_LOGW(TAG, "samplingMs ausente ou inválido");
+        }
+
+        /* Liberta a árvore JSON após utilização */
+        cJSON_Delete(root);
     }
 
-    // In a real application, sdcard_deinit() would usually be called
-    // only when shutting down or when SD is no longer needed.
-    // Here we keep it mounted for the entire lifetime.
-    sdcard_deinit();
-
+    /* Loop principal simples para manter a aplicação ativa */
     while (1) {
-        float temp, hum;
-        if (dht20_read_auto(&temp, &hum) == ESP_OK) {
-            ESP_LOGI(TAG, "Temperatura: %.2f °C, Humidade: %.2f %%", temp, hum);
-        } else {
-            ESP_LOGW(TAG, "Falha ao ler o DHT20");
-        }
+        ESP_LOGI(TAG, "loop ativo");
         vTaskDelay(pdMS_TO_TICKS(2000));
     }
-
 }
