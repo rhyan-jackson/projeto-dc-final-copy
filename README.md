@@ -48,3 +48,10 @@ Please use the following feedback channels:
 * For a feature request or bug report, create a [GitHub issue](https://github.com/espressif/esp-idf/issues)
 
 We will get back to you as soon as possible.
+
+---
+
+## Note to the professor
+
+> **Note:** Please also review the branch **`logs-and-sd-write`**.
+> This branch has not yet been merged into **`main`**, but it includes a more complete and detailed implementation of SD card logging features.
