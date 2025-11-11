@@ -4,6 +4,11 @@ Integrantes:
 * André Vasconcelos
 * Rhyan Matos
 
+## Note to the professor
+
+> **Note:** Please also review the branch **`logs-and-sd-write`**.
+> This branch has not yet been merged into **`main`**, but it includes a more complete and detailed implementation of SD card logging features.
+
 ## How to use example
 
 Follow detailed instructions provided specifically for this example.
@@ -51,7 +56,3 @@ We will get back to you as soon as possible.
 
 ---
 
-## Note to the professor
-
-> **Note:** Please also review the branch **`logs-and-sd-write`**.
-> This branch has not yet been merged into **`main`**, but it includes a more complete and detailed implementation of SD card logging features.
