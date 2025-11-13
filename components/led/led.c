@@ -5,7 +5,7 @@
 
 static const char *TAG = "LED";
 
-#define LED_GPIO 8
+#define LED_GPIO CONFIG_BLINK_GPIO
 
 static led_strip_handle_t led_strip;
 
