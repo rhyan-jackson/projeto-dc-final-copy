@@ -1,0 +1,49 @@
+# components/sdcard/Kconfig
+
+menu "SD card driver"
+
+    menuconfig SDCARD_ENABLED
+        bool "Enable SD card driver"
+        default y
+        help
+            Enable or disable the SD card driver component.
+
+    if SDCARD_ENABLED
+
+        config SDCARD_PIN_MISO
+            int "SD card MISO GPIO number"
+            range 0 48
+            default 2
+            help
+                GPIO number used for SD card MISO signal.
+
+        config SDCARD_PIN_MOSI
+            int "SD card MOSI GPIO number"
+            range 0 48
+            default 3
+            help
+                GPIO number used for SD card MOSI signal.
+
+        config SDCARD_PIN_CLK
+            int "SD card CLK GPIO number"
+            range 0 48
+            default 4
+            help
+                GPIO number used for SD card clock signal.
+
+        config SDCARD_PIN_CS
+            int "SD card CS GPIO number"
+            range 0 48
+            default 5
+            help
+                GPIO number used for SD card chip-select (CS).
+
+        config SD_DEBUG_PINS
+            bool "Enable SD SPI pin debug logs"
+            default n
+            help
+                If enabled, the SD driver will print the SPI pins at startup.
+
+    endif # SDCARD_ENABLED
+
+endmenu
