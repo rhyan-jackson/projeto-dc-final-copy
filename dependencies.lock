@@ -1,16 +1,20 @@
 dependencies:
+  espressif/cjson:
+    component_hash: 9372811fb197926f522c467627cf4a8e72b681e0366e17879631da801103aef3
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.7.19
   idf:
     source:
       type: idf
     version: 5.5.1
-  sd_card:
-    dependencies: []
-    source:
-      path: /home/rhyan/esp/v5.5.1/esp-idf/examples/storage/sd_card/sdmmc/components/sd_card
-      type: local
-    version: '*'
 direct_dependencies:
-- sd_card
-manifest_hash: e28de5c308a7c5d70568f24020b5f2513243e0b0a54b52b97c52e59becfee64c
+- espressif/cjson
+manifest_hash: f83beacbfab8dfe279eb84d1f99cb79a89c68c144ca0260e4dc8d8f2d2fb3f03
 target: esp32c6
 version: 2.0.0

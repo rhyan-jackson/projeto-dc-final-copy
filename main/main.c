@@ -9,7 +9,12 @@
 #include "cJSON.h"
 #include "sdservice.h"
 
+#define LOG_PATH "/sdcard/app.log"
+#define CONFIG_PATH "/sdcard/config.json"
+
 static const char *TAG = "MAIN";
+
+volatile uint32_t sensor_read_period_s = 1;
 
 static const char* sd_status_str(sd_status_t s) {
     switch (s) {
@@ -36,44 +41,58 @@ void app_main(void)
     }
 
     /* Registo assíncrono de arranque em ficheiro de log */
-    sd_log_line_async("/sdcard/app.log", "BOOT OK");
+    sd_log_line_async(LOG_PATH, "BOOT OK");
 
-    /* Leitura e parse de ficheiro JSON de configuração */
-    char   json_buf[2048];
-    cJSON *root = NULL;
-
-    sd_status_t st = sd_read_json_sync("/sdcard/config.json",
-                                       json_buf,
-                                       sizeof(json_buf),
-                                       pdMS_TO_TICKS(2000),
-                                       &root);
-
-    if (st != SD_STATUS_OK) {
-        ESP_LOGE(TAG, "sd_read_json_sync falhou (%s)", sd_status_str(st));
-    } else {
-        /* Exemplo de extração de campos do JSON */
-        cJSON *dev = cJSON_GetObjectItem(root, "deviceName");
-        cJSON *smp = cJSON_GetObjectItem(root, "samplingMs");
-
-        if (cJSON_IsString(dev)) {
-            ESP_LOGI(TAG, "deviceName = %s", dev->valuestring);
-        } else {
-            ESP_LOGW(TAG, "deviceName ausente ou inválido");
-        }
-
-        if (cJSON_IsNumber(smp)) {
-            ESP_LOGI(TAG, "samplingMs = %d", smp->valueint);
-        } else {
-            ESP_LOGW(TAG, "samplingMs ausente ou inválido");
-        }
-
-        /* Liberta a árvore JSON após utilização */
-        cJSON_Delete(root);
-    }
-
-    /* Loop principal simples para manter a aplicação ativa */
     while (1) {
-        ESP_LOGI(TAG, "loop ativo");
+        char buff[2048];
+        sd_response_t resp;
+        sd_status_t status = sd_read_file_sync(CONFIG_PATH,
+                                               buff,
+                                               sizeof(buff),
+                                               pdMS_TO_TICKS(2000),
+                                               &resp);
+        
+        if (status != SD_STATUS_OK) {
+            ESP_LOGE(TAG, "sd_read_file_sync falhou (%s)", sd_status_str(status));
+        } else {
+            ESP_LOGI(TAG, "output read: %.*s\n", resp.bytes, buff);
+        }
+
+        /* Leitura e parse de ficheiro JSON de configuração */
+        char json_buf[2048];
+        cJSON *root = NULL;
+
+        sd_status_t st = sd_read_json_sync(CONFIG_PATH,
+                                           json_buf,
+                                           sizeof(json_buf),
+                                           pdMS_TO_TICKS(2000),
+                                           &root);
+
+        if (st != SD_STATUS_OK) {
+            ESP_LOGE(TAG, "sd_read_json_sync falhou (%s)", sd_status_str(st));
+        } else {
+            /* Exemplo de extração de campos do JSON */
+            cJSON *dev = cJSON_GetObjectItem(root, "deviceName");
+            cJSON *smp = cJSON_GetObjectItem(root, "samplingMs");
+
+            if (cJSON_IsString(dev)) {
+                ESP_LOGI(TAG, "deviceName = %s", dev->valuestring);
+            } else {
+                ESP_LOGW(TAG, "deviceName ausente ou inválido");
+            }
+
+            if (cJSON_IsNumber(smp)) {
+                ESP_LOGI(TAG, "samplingMs = %d", smp->valueint);
+            } else {
+                ESP_LOGW(TAG, "samplingMs ausente ou inválido");
+            }
+
+            /* Liberta a árvore JSON após utilização */
+            cJSON_Delete(root);
+        }
+
+    // /* Loop principal simples para manter a aplicação ativa */
+    //     ESP_LOGI(TAG, "loop ativo");
         vTaskDelay(pdMS_TO_TICKS(2000));
     }
 }

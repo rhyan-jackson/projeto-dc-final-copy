@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
-
+#include <errno.h>
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
@@ -64,7 +64,7 @@ esp_err_t sdcard_init(void)
 
     esp_err_t ret = spi_bus_initialize(s_host_slot, &bus_cfg, SDSPI_DEFAULT_DMA);
     if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to initialize SPI bus: %s", esp_err_to_name(ret));
+        ESP_LOGE(TAG, "Failed to initialize SPI bus: %s (errno=%d)", esp_err_to_name(ret), errno);
         return ret;
     }
 
@@ -77,7 +77,7 @@ esp_err_t sdcard_init(void)
     ret = esp_vfs_fat_sdspi_mount(SD_MOUNT_POINT, &host, &slot_config,
                                   &mount_config, &s_card);
     if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to mount filesystem: %s", esp_err_to_name(ret));
+        ESP_LOGE(TAG, "Failed to mount filesystem: %s (errno=%d)", esp_err_to_name(ret), errno);
         spi_bus_free(s_host_slot);
         return ret;
     }
@@ -100,7 +100,7 @@ esp_err_t sdcard_deinit(void)
 
     esp_err_t ret = esp_vfs_fat_sdcard_unmount(SD_MOUNT_POINT, s_card);
     if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to unmount filesystem: %s", esp_err_to_name(ret));
+        ESP_LOGE(TAG, "Failed to unmount filesystem: %s (errno=%d)", esp_err_to_name(ret), errno);
         // Even if unmount fails, still try to free the SPI bus
     }
 
@@ -116,7 +116,7 @@ esp_err_t sdcard_deinit(void)
 esp_err_t sdcard_format(void)
 {
     if (!s_mounted || s_card == NULL) {
-        ESP_LOGE(TAG, "Cannot format: SD card not mounted");
+        ESP_LOGE(TAG, "Cannot format: SD card not mounted (errno=%d)", errno);
         return ESP_ERR_INVALID_STATE;
     }
 
@@ -124,7 +124,7 @@ esp_err_t sdcard_format(void)
 
     esp_err_t ret = esp_vfs_fat_sdcard_format(SD_MOUNT_POINT, s_card);
     if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "Failed to format SD card: %s", esp_err_to_name(ret));
+        ESP_LOGE(TAG, "Failed to format SD card: %s (errno=%d)", esp_err_to_name(ret), errno);
         return ret;
     }
 
@@ -208,7 +208,8 @@ esp_err_t sdcard_read_file(const char *path, char *buffer, size_t buffer_size)
 
     FILE *f = fopen(path, "r");
     if (f == NULL) {
-        ESP_LOGE(TAG, "Failed to open file for reading");
+        ESP_LOGE(TAG, "Failed to open file for reading: %s (errno=%d)",
+                strerror(errno), errno);
         return ESP_FAIL;
     }
 

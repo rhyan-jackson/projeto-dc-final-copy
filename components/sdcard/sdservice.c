@@ -85,7 +85,7 @@ static inline void sd_complete(const sd_request_t *req, sd_status_t st, size_t b
     }
     if (req->reply_task) {
         /* acorda a task que fez a chamada síncrona */
-        vTaskNotifyGive(req->reply_task);
+        xTaskNotifyGive(req->reply_task);
     }
 }
 
