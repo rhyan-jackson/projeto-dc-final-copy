@@ -843,16 +843,6 @@ CONFIG_GPTIMER_OBJ_CACHE_SAFE=y
 # end of ESP-Driver:GPTimer Configurations
 
 #
-# ESP-Driver:GPTimer Configurations
-#
-CONFIG_GPTIMER_ISR_HANDLER_IN_IRAM=y
-# CONFIG_GPTIMER_CTRL_FUNC_IN_IRAM is not set
-# CONFIG_GPTIMER_ISR_CACHE_SAFE is not set
-CONFIG_GPTIMER_OBJ_CACHE_SAFE=y
-# CONFIG_GPTIMER_ENABLE_DEBUG_LOG is not set
-# end of ESP-Driver:GPTimer Configurations
-
-#
 # ESP-Driver:I2C Configurations
 #
 # CONFIG_I2C_ISR_IRAM_SAFE is not set
@@ -1158,7 +1148,6 @@ CONFIG_ESP_BROWNOUT_USE_INTR=y
 # end of Brownout Detector
 # end of Power Supplier
 
-CONFIG_ESP_SPI_BUS_LOCK_ISR_FUNCS_IN_IRAM=y
 CONFIG_ESP_SPI_BUS_LOCK_ISR_FUNCS_IN_IRAM=y
 CONFIG_ESP_INTR_IN_IRAM=y
 # end of Hardware Settings
@@ -2238,6 +2227,12 @@ CONFIG_DHT20_I2C_SCL_GPIO=7
 CONFIG_DHT20_I2C_SDA_GPIO=6
 CONFIG_DHT20_I2C_FREQ_HZ=100000
 # end of DHT20 sensor driver
+
+#
+# Configuração do LED
+#
+CONFIG_BLINK_GPIO=8
+# end of Configuração do LED
 
 #
 # SD card driver
