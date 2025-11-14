@@ -8,6 +8,7 @@
 
 #include "cJSON.h"
 #include "sdservice.h"
+#include "led.h"
 
 #define LOG_PATH "/sdcard/app.log"
 #define CONFIG_PATH "/sdcard/config.json"
@@ -42,10 +43,12 @@ void app_main(void)
 
     /* Registo assíncrono de arranque em ficheiro de log */
     sd_log_line_async(LOG_PATH, "BOOT OK");
+    ESP_ERROR_CHECK(configure_led());
 
     while (1) {
         char buff[2048];
         sd_response_t resp;
+
         sd_status_t status = sd_read_file_sync(CONFIG_PATH,
                                                buff,
                                                sizeof(buff),
@@ -91,8 +94,13 @@ void app_main(void)
             cJSON_Delete(root);
         }
 
-    // /* Loop principal simples para manter a aplicação ativa */
-    //     ESP_LOGI(TAG, "loop ativo");
+        change_led("red");    // Liga vermelho
+        vTaskDelay(pdMS_TO_TICKS(2000));
+    
+        change_led("green");  // Liga verde
+        vTaskDelay(pdMS_TO_TICKS(2000));
+    
+        change_led("yellow"); // Liga amarelo
         vTaskDelay(pdMS_TO_TICKS(2000));
     }
 }

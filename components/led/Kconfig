@@ -1,0 +1,10 @@
+menu "Configuração do LED"
+
+config BLINK_GPIO
+	int "Pino GPIO do LED"
+	default 8
+	help
+	  Define o número do pino GPIO utilizado para controlar o LED.
+	  Por exemplo, em boards ESP32 normalmente o pino 8 é usado como LED onboard.
+
+endmenu
