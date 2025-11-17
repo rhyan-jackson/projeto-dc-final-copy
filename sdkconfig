@@ -1533,6 +1533,12 @@ CONFIG_SPI_FLASH_SUPPORT_GD_CHIP=y
 
 CONFIG_SPI_FLASH_ENABLE_ENCRYPTED_READ_WRITE=y
 # end of SPI Flash driver
+
+#
+# Configuração do LED
+#
+CONFIG_BLINK_GPIO=8
+# end of Configuração do LED
 # end of Component config
 
 # CONFIG_IDF_EXPERIMENTAL_FEATURES is not set

@@ -24,12 +24,12 @@ void app_main(void)
         }
 
         change_led("red");    // Liga vermelho
-        vTaskDelay(pdMS_TO_TICKS(2000));
+        vTaskDelay(pdMS_TO_TICKS(10000));
     
         change_led("green");  // Liga verde
-        vTaskDelay(pdMS_TO_TICKS(2000));
+        vTaskDelay(pdMS_TO_TICKS(10000));
     
         change_led("yellow"); // Liga amarelo
-        vTaskDelay(pdMS_TO_TICKS(2000));
+        vTaskDelay(pdMS_TO_TICKS(10000));
     }
 }

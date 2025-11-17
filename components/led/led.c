@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <string.h>
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "led_strip.h"
 
 static const char *TAG = "LED";
@@ -8,6 +10,23 @@ static const char *TAG = "LED";
 #define LED_GPIO CONFIG_BLINK_GPIO
 
 static led_strip_handle_t led_strip;
+
+static TaskHandle_t blink_task_handle = NULL;
+static const char *current_color = "off";
+
+void led_blink_task(void *arg) {
+    while (strcmp(current_color, "yellow") == 0) {
+        led_strip_set_pixel(led_strip, 0, 16, 16, 0); // amarelo ligado
+        led_strip_refresh(led_strip);
+        vTaskDelay(pdMS_TO_TICKS(500));
+
+        led_strip_set_pixel(led_strip, 0, 0, 0, 0); // LED apagado
+        led_strip_refresh(led_strip);
+        vTaskDelay(pdMS_TO_TICKS(500));
+    }
+    blink_task_handle = NULL;
+    vTaskDelete(blink_task_handle);
+}
 
 esp_err_t configure_led(void)
 {
@@ -42,20 +61,24 @@ esp_err_t configure_led(void)
 
 void change_led(const char* color)
 {
-    if (!led_strip) {
-        ESP_LOGW(TAG, "LED não inicializado!");
-        return;
-    }
+    current_color = color;
 
-    if (strcmp(color, "red") == 0) {
-        led_strip_set_pixel(led_strip, 0, 16, 0, 0); // vermelho
+    // Se houver uma task de piscar, terminá-la
+    if (blink_task_handle != NULL) {
+        vTaskDelete(blink_task_handle);
+        blink_task_handle = NULL;
+    }
+    
+    if (strcmp(color, "yellow") == 0) {
+        xTaskCreate(led_blink_task, "led_blink_task", 2048, NULL, 5, &blink_task_handle);
+    } else if (strcmp(color, "red") == 0) {
+        led_strip_set_pixel(led_strip, 0, 16, 0, 0);
+        led_strip_refresh(led_strip);
     } else if (strcmp(color, "green") == 0) {
-        led_strip_set_pixel(led_strip, 0, 0, 16, 0); // verde
-    } else if (strcmp(color, "yellow") == 0) {
-        led_strip_set_pixel(led_strip, 0, 16, 16, 0); // amarelo
+        led_strip_set_pixel(led_strip, 0, 0, 16, 0);
+        led_strip_refresh(led_strip);
     } else {
-        led_strip_set_pixel(led_strip, 0, 0, 0, 0); // apagar
+        led_strip_set_pixel(led_strip, 0, 0, 0, 0);
+        led_strip_refresh(led_strip);
     }
-
-    led_strip_refresh(led_strip);
 }
