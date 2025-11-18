@@ -11,7 +11,6 @@
 #include "led.h"
 #include "dht20.h"
 
-
 #define LOG_PATH   "/sdcard/app.log"
 #define CONFIG_PATH "/sdcard/config.json"
 
