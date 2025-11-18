@@ -84,6 +84,7 @@ void tft_backlight_task(void *pvParameters)
         if (ret == ESP_OK) {
             // Mapeia adc_raw [0, 4095] para duty [0, max_duty]
             uint32_t duty = ((uint32_t)adc_raw) * max_duty / 4095;
+            if (duty < (max_duty * 0.02)) duty = max_duty * 0.02; // 2% mínimo
 
             ledc_set_duty(TFT_PWM_MODE, TFT_PWM_CHANNEL, duty);
             ledc_update_duty(TFT_PWM_MODE, TFT_PWM_CHANNEL);
