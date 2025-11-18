@@ -3,5 +3,5 @@
 idf_component_register(
     SRCS "sdcard.c" "sdservice.c"
     INCLUDE_DIRS "."
-    REQUIRES fatfs sdmmc driver cjson
+    REQUIRES fatfs sdmmc driver cjson led
 )

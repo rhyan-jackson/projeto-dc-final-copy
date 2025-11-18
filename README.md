@@ -15,6 +15,7 @@ Engineer buddies:
 
 * [ ] Implement `reset_led_color()` function within the LED control module.
 * [ ] Move the `init_led()` call/logic into the `sdservice` module, as it will be responsible for LED administration.
+* [ ] Add the option to insert constants like YELLOW_RGB, GREEN_RGB... (maybe create a function called *_constant(rgb color, [frequency]))
 
 ### ⚙️ Module Initialization and Task Management
 

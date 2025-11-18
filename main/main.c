@@ -192,7 +192,7 @@ void app_main(void)
     ESP_ERROR_CHECK(tft_backlight_init());
 
     /* Inicializa o módulo de LED utilizando a interface para ser usada pelo sdservice*/
-    init_led()
+    init_led();
 
     /* Inicializa o sensor DHT20 e cria uma task dedicada à leitura periódica */
     ESP_ERROR_CHECK(dht20_init_auto());
