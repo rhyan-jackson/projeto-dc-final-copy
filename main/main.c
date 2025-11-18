@@ -12,7 +12,7 @@ static const char *TAG = "MAIN";
 void app_main(void)
 {
     ESP_ERROR_CHECK(dht20_init_auto());
-    ESP_ERROR_CHECK(configure_led());
+    ESP_ERROR_CHECK(init_led());
 
     while (1) {
         float temp, hum;
@@ -23,13 +23,13 @@ void app_main(void)
             ESP_LOGW(TAG, "Falha ao ler o DHT20");
         }
 
-        change_led("red");    // Liga vermelho
+        set_led(16, 0, 0);    // Liga vermelho
         vTaskDelay(pdMS_TO_TICKS(10000));
     
-        change_led("green");  // Liga verde
+        set_led(0, 16, 0);    // Liga verde
         vTaskDelay(pdMS_TO_TICKS(10000));
     
-        change_led("yellow"); // Liga amarelo
+        blink_led(16, 16, 0, 100); // Liga amarelo
         vTaskDelay(pdMS_TO_TICKS(10000));
     }
 }

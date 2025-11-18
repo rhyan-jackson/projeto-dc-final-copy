@@ -12,7 +12,7 @@ extern "C" {
  *
  * @return ESP_OK se a inicialização for bem-sucedida, outro código de erro caso contrário.
  */
-esp_err_t configure_led(void);
+esp_err_t init_led(void);
 
 /**
  * @brief Define a cor do LED.
@@ -21,7 +21,10 @@ esp_err_t configure_led(void);
  *
  * @return ESP_OK se aplicado com sucesso, outro código de erro caso contrário.
  */
-esp_err_t change_led(const char* color);
+
+void set_led(uint8_t r, uint8_t g, uint8_t b);
+
+void blink_led(uint8_t r, uint8_t g, uint8_t b, uint16_t period_ms);
 
 #ifdef __cplusplus
 }

@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdint.h>
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -11,24 +12,35 @@ static const char *TAG = "LED";
 
 static led_strip_handle_t led_strip;
 
-static TaskHandle_t blink_task_handle = NULL;
-static const char *current_color = "off";
+typedef struct {
+    uint8_t red;
+    uint8_t green;
+    uint8_t blue;
+} rgb;
 
-void led_blink_task(void *arg) {
-    while (strcmp(current_color, "yellow") == 0) {
-        led_strip_set_pixel(led_strip, 0, 16, 16, 0); // amarelo ligado
-        led_strip_refresh(led_strip);
-        vTaskDelay(pdMS_TO_TICKS(500));
+static volatile rgb current_color = {0, 0, 0};
+static volatile bool blink_activate = 0;
+static volatile bool blink_alternate = 1;
+static volatile uint16_t period = 1000;
 
-        led_strip_set_pixel(led_strip, 0, 0, 0, 0); // LED apagado
+void led_task (void *arg) {
+    while (1) {
+        if (blink_activate) {
+            if (blink_alternate) {
+                led_strip_set_pixel(led_strip, 0, current_color.red, current_color.green, current_color.blue);
+            } else {
+                led_strip_set_pixel(led_strip, 0, 0, 0, 0);
+            }
+            blink_alternate ^= 1;
+        } else {
+            led_strip_set_pixel(led_strip, 0, current_color.red, current_color.green, current_color.blue);
+        }
         led_strip_refresh(led_strip);
-        vTaskDelay(pdMS_TO_TICKS(500));
+        vTaskDelay(pdMS_TO_TICKS(period));
     }
-    blink_task_handle = NULL;
-    vTaskDelete(blink_task_handle);
 }
 
-esp_err_t configure_led(void)
+esp_err_t init_led(void)
 {
     ESP_LOGI(TAG, "Configurando LED addressable...");
 
@@ -55,30 +67,19 @@ esp_err_t configure_led(void)
         return ret;
     }
 
+    xTaskCreate(led_task, "led_task", 2048, NULL, 5, NULL);
+
     ESP_LOGI(TAG, "LED configurado com sucesso.");
     return ESP_OK;
 }
 
-void change_led(const char* color)
-{
-    current_color = color;
+void set_led(uint8_t r, uint8_t g, uint8_t b) {
+    current_color = (rgb) {r, g, b};
+    blink_activate = 0;
+}
 
-    // Se houver uma task de piscar, terminá-la
-    if (blink_task_handle != NULL) {
-        vTaskDelete(blink_task_handle);
-        blink_task_handle = NULL;
-    }
-    
-    if (strcmp(color, "yellow") == 0) {
-        xTaskCreate(led_blink_task, "led_blink_task", 2048, NULL, 5, &blink_task_handle);
-    } else if (strcmp(color, "red") == 0) {
-        led_strip_set_pixel(led_strip, 0, 16, 0, 0);
-        led_strip_refresh(led_strip);
-    } else if (strcmp(color, "green") == 0) {
-        led_strip_set_pixel(led_strip, 0, 0, 16, 0);
-        led_strip_refresh(led_strip);
-    } else {
-        led_strip_set_pixel(led_strip, 0, 0, 0, 0);
-        led_strip_refresh(led_strip);
-    }
+void blink_led(uint8_t r, uint8_t g, uint8_t b, uint16_t period_ms) {
+    current_color = (rgb) {r, g, b};
+    blink_activate = 1;
+    period = period_ms;
 }
