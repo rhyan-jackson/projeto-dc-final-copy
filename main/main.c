@@ -3,11 +3,14 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "esp_sleep.h"
+#include "esp_rom_uart.h"
 
 #include "cJSON.h"
 #include "sdservice.h"
 #include "led.h"
 #include "dht20.h"
+
 
 #define LOG_PATH   "/sdcard/app.log"
 #define CONFIG_PATH "/sdcard/config.json"
@@ -27,6 +30,27 @@ static float last_humidity_percent = 0.0f;
 
 /* Handle da task principal para Task Notification a partir da task de configuração */
 static TaskHandle_t main_task_handle = NULL;
+
+#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+#include "driver/usb_serial_jtag.h"
+#endif
+#if CONFIG_ESP_CONSOLE_USB_CDC
+#include "tinyusb.h"
+#include "tusb_cdc_acm.h"
+#endif
+
+static void console_flush(void)
+{
+    fflush(stdout);                  // flush stdio buffers
+
+    #if CONFIG_ESP_CONSOLE_UART
+        esp_rom_output_tx_wait_idle(CONFIG_ESP_CONSOLE_UART_NUM);   // ROM UART flush, no driver needed
+    #elif CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+        esp_usb_serial_jtag_flush();                              // flush USB-Serial-JTAG
+    #elif CONFIG_ESP_CONSOLE_USB_CDC
+        tinyusb_cdcacm_write_flush();                             // flush USB-CDC (TinyUSB)
+    #endif
+}
 
 /* Converte código de erro do serviço SD para string legível */
 static const char* sd_status_str(sd_status_t s)
@@ -102,6 +126,7 @@ static void config_task(void *pvParameters)
 }
 
 /* Task que faz leitura periódica do DHT20 e atualiza os últimos valores globais */
+/* Task que faz leitura periódica do DHT20 e atualiza os últimos valores globais */
 static void sensor_task(void *pvParameters)
 {
     (void) pvParameters;
@@ -110,6 +135,7 @@ static void sensor_task(void *pvParameters)
     float humidity = 0.0f;
 
     while (1) {
+        // Lê o sensor
         esp_err_t err = dht20_read_auto(&temperature, &humidity);
         if (err == ESP_OK) {
             last_temperature_c = temperature;
@@ -118,9 +144,14 @@ static void sensor_task(void *pvParameters)
         } else {
             ESP_LOGE(TAG, "Falha ao ler DHT20 (err=%d)", (int) err);
         }
+        console_flush();
 
-        /* Usa o período configurado (em segundos) para a próxima leitura */
-        vTaskDelay(pdMS_TO_TICKS(sensor_read_period_s * 1000));
+        ESP_LOGI(TAG, "a mimir zzz por %lu s...", (unsigned long)sensor_read_period_s);
+        console_flush();
+
+        // RTC Timer wakeup e light sleep
+        esp_sleep_enable_timer_wakeup(sensor_read_period_s * 1000000ULL);
+        esp_light_sleep_start();
     }
 }
 
@@ -184,6 +215,7 @@ void app_main(void)
     }
 
     /* app_main não precisa fazer mais nada; apenas mantém a task viva */
+
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
