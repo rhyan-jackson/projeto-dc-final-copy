@@ -10,6 +10,7 @@
 #include "sdservice.h"
 #include "led.h"
 #include "dht20.h"
+#include "tft.h"
 
 
 #define LOG_PATH   "/sdcard/app.log"
@@ -30,7 +31,7 @@ static float last_humidity_percent = 0.0f;
 
 /* Handle da task principal para Task Notification a partir da task de configuração */
 static TaskHandle_t main_task_handle = NULL;
-
+/*
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
 #include "driver/usb_serial_jtag.h"
 #endif
@@ -51,6 +52,7 @@ static void console_flush(void)
         tinyusb_cdcacm_write_flush();                             // flush USB-CDC (TinyUSB)
     #endif
 }
+*/
 
 /* Converte código de erro do serviço SD para string legível */
 static const char* sd_status_str(sd_status_t s)
@@ -144,14 +146,17 @@ static void sensor_task(void *pvParameters)
         } else {
             ESP_LOGE(TAG, "Falha ao ler DHT20 (err=%d)", (int) err);
         }
+        /*
         console_flush();
-
         ESP_LOGI(TAG, "a mimir zzz por %lu s...", (unsigned long)sensor_read_period_s);
         console_flush();
 
         // RTC Timer wakeup e light sleep
         esp_sleep_enable_timer_wakeup(sensor_read_period_s * 1000000ULL);
         esp_light_sleep_start();
+        */
+
+        vTaskDelay(pdMS_TO_TICKS(sensor_read_period_s * 1000));
     }
 }
 
@@ -201,6 +206,8 @@ void app_main(void)
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     ESP_LOGI(TAG, "Configuração concluída. deviceName=\"%s\", sensor_read_period_s=%lu",
              device_name, (unsigned long) sensor_read_period_s);
+
+    ESP_ERROR_CHECK(tft_backlight_init());
 
     /* Inicializa o módulo de LED numa task separada, outras tasks podem trocar a cor pelo change_led() */
     ESP_ERROR_CHECK(init_led());
