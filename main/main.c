@@ -161,14 +161,14 @@ static void led_blink_task(void *pvParameters)
     (void) pvParameters;
 
     while (1) {
-        change_led("red");    // Liga vermelho
-        vTaskDelay(pdMS_TO_TICKS(100));
+        set_led(16, 0, 0);    // Liga vermelho
+        vTaskDelay(pdMS_TO_TICKS(5000));
 
-        change_led("green");  // Liga verde
-        vTaskDelay(pdMS_TO_TICKS(100));
+        set_led(0, 16, 0);  // Liga verde
+        vTaskDelay(pdMS_TO_TICKS(5000));
 
-        change_led("yellow"); // Liga amarelo
-        vTaskDelay(pdMS_TO_TICKS(100));
+        blink_led(16, 16, 0, 100); // Liga amarelo
+        vTaskDelay(pdMS_TO_TICKS(5000));
     }
 }
 
@@ -203,7 +203,7 @@ void app_main(void)
              device_name, (unsigned long) sensor_read_period_s);
 
     /* Inicializa o módulo de LED numa task separada, outras tasks podem trocar a cor pelo change_led() */
-    ESP_ERROR_CHECK(configure_led());
+    ESP_ERROR_CHECK(init_led());
     if (xTaskCreate(led_blink_task, "led_blink_task", 2048, NULL, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "Falha ao criar led_blink_task");
     }
