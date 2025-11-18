@@ -5,6 +5,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "led_strip.h"
+#include "led.h"
 
 static const char *TAG = "LED";
 
@@ -49,7 +50,7 @@ esp_err_t init_led(void)
         .max_leds = 1,
     };
 
-    // Configuração usando RMT (típica para WS2812)
+    // Configuration using RMT (WS2812)
     led_strip_rmt_config_t rmt_config = {
         .resolution_hz = 10 * 1000 * 1000, // 10 MHz
         .flags.with_dma = false,
@@ -73,12 +74,12 @@ esp_err_t init_led(void)
     return ESP_OK;
 }
 
-void set_led(uint8_t r, uint8_t g, uint8_t b) {
+void set_static_color(uint8_t r, uint8_t g, uint8_t b) {
     current_color = (rgb) {r, g, b};
     blink_activate = 0;
 }
 
-void blink_led(uint8_t r, uint8_t g, uint8_t b, uint16_t period_ms) {
+void set_blink_color(uint8_t r, uint8_t g, uint8_t b, uint16_t period_ms) {
     current_color = (rgb) {r, g, b};
     blink_activate = 1;
     period = period_ms;
