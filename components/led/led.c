@@ -74,12 +74,12 @@ esp_err_t init_led(void)
     return ESP_OK;
 }
 
-void set_static_color(uint8_t r, uint8_t g, uint8_t b) {
+void set_led_static_color(uint8_t r, uint8_t g, uint8_t b) {
     current_color = (rgb) {r, g, b};
     blink_activate = 0;
 }
 
-void set_blink_color(uint8_t r, uint8_t g, uint8_t b, uint16_t period_ms) {
+void set_led_blink_color(uint8_t r, uint8_t g, uint8_t b, uint16_t period_ms) {
     current_color = (rgb) {r, g, b};
     blink_activate = 1;
     period = period_ms;

@@ -128,7 +128,6 @@ static void config_task(void *pvParameters)
 }
 
 /* Task que faz leitura periódica do DHT20 e atualiza os últimos valores globais */
-/* Task que faz leitura periódica do DHT20 e atualiza os últimos valores globais */
 static void sensor_task(void *pvParameters)
 {
     (void) pvParameters;
@@ -157,23 +156,6 @@ static void sensor_task(void *pvParameters)
         */
 
         vTaskDelay(pdMS_TO_TICKS(sensor_read_period_s * 1000));
-    }
-}
-
-/* Task dedicada ao LED que apenas faz um ciclo simples de cores */
-static void led_blink_task(void *pvParameters)
-{
-    (void) pvParameters;
-
-    while (1) {
-        set_led(16, 0, 0);    // Liga vermelho
-        vTaskDelay(pdMS_TO_TICKS(5000));
-
-        set_led(0, 16, 0);  // Liga verde
-        vTaskDelay(pdMS_TO_TICKS(5000));
-
-        blink_led(16, 16, 0, 100); // Liga amarelo
-        vTaskDelay(pdMS_TO_TICKS(5000));
     }
 }
 
@@ -209,11 +191,8 @@ void app_main(void)
 
     ESP_ERROR_CHECK(tft_backlight_init());
 
-    /* Inicializa o módulo de LED numa task separada, outras tasks podem trocar a cor pelo change_led() */
-    ESP_ERROR_CHECK(init_led());
-    if (xTaskCreate(led_blink_task, "led_blink_task", 2048, NULL, 5, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "Falha ao criar led_blink_task");
-    }
+    /* Inicializa o módulo de LED utilizando a interface para ser usada pelo sdservice*/
+    init_led()
 
     /* Inicializa o sensor DHT20 e cria uma task dedicada à leitura periódica */
     ESP_ERROR_CHECK(dht20_init_auto());

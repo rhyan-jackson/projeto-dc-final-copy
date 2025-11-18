@@ -1,6 +1,6 @@
 # Projeto de Dispositivos Conectados
 
-Integrantes:
+Engineer buddies:
 * André Vasconcelos
 * Rhyan Matos
 
@@ -10,9 +10,25 @@ Integrantes:
 > This transition folder has AI-generated code that will be used as base for our implementation and ideas.
 > This branch has not yet been merged into **`main`**, but it includes a more complete and detailed implementation of SD card logging features.
 
-## 📅 Progresso Semanal do Projeto
+## TODO
+### 💡 LED Module Improvements
 
-| Semana | Rhyan Matos | Andre Vasconcelos |
+* [ ] Implement `reset_led_color()` function within the LED control module.
+* [ ] Move the `init_led()` call/logic into the `sdservice` module, as it will be responsible for LED administration.
+
+### ⚙️ Module Initialization and Task Management
+
+* [ ] Modify `dht20_init()` to initialize and start the `sensor_task` directly within the DHT20 module.
+* [ ] Extract the configuration logic/task initialization into a dedicated external module.
+
+### 📝 Documentation and Code Cleanup
+
+* [ ] Organize and enhance comments across all implemented modules, ensuring clarity and consistency.
+* [ ] Translate all module comments and documentation strings to English.
+
+## 📅 Weekly progress
+
+| Week | Rhyan Matos | Andre Vasconcelos |
 | :---: | :---: | :---: |
 | **Week #1** | 50% | 50% |
 | **Week #2** | 50% | 50% |

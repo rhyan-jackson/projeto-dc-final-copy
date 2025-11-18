@@ -37,7 +37,7 @@ esp_err_t init_led(void);
  * @param g The Green component value (0-255).
  * @param b The Blue component value (0-255).
  */
-void set_static_color(uint8_t r, uint8_t g, uint8_t b);
+void set_led_static_color(uint8_t r, uint8_t g, uint8_t b);
 
 
 /**
@@ -51,7 +51,7 @@ void set_static_color(uint8_t r, uint8_t g, uint8_t b);
  * @param b The Blue component value (0-255).
  * @param period_ms The total duration (in milliseconds) of one blink cycle (ON + OFF time).
  */
-void set_blink_color(uint8_t r, uint8_t g, uint8_t b, uint16_t period_ms);
+void set_led_blink_color(uint8_t r, uint8_t g, uint8_t b, uint16_t period_ms);
 
 #ifdef __cplusplus
 }
