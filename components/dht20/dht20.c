@@ -1,3 +1,4 @@
+#include "sdkconfig.h"
 #include "dht20.h"
 #include "esp_check.h"
 #include "esp_log.h"
@@ -7,16 +8,18 @@
 
 #define DHT20_ADDR 0x38
 #define TAG "DHT20"
-#define I2C_MASTER_SCL_IO 7
-#define I2C_MASTER_SDA_IO 6
-#define I2C_MASTER_NUM I2C_NUM_0
-#define I2C_MASTER_FREQ_HZ 100000
 #define DHT20_MEASURE_CMD_0 0xAC
 #define DHT20_MEASURE_CMD_1 0x33
 #define DHT20_MEASURE_CMD_2 0x00
 #define DHT20_MEASURE_DELAY_MS 80
 #define DHT20_READ_LEN 7
 #define I2C_TIMEOUT_TICKS (1000 / portTICK_PERIOD_MS)
+
+
+#define I2C_MASTER_SCL_IO   CONFIG_DHT20_I2C_SCL_GPIO
+#define I2C_MASTER_SDA_IO   CONFIG_DHT20_I2C_SDA_GPIO
+#define I2C_MASTER_NUM      CONFIG_DHT20_I2C_PORT
+#define I2C_MASTER_FREQ_HZ  CONFIG_DHT20_I2C_FREQ_HZ
 
 static i2c_master_bus_handle_t bus_handle;
 static i2c_master_dev_handle_t dev_handle;
