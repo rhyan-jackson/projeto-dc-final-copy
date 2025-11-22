@@ -10,6 +10,7 @@
 #include "sdservice.h"
 #include "led.h"
 #include "dht20.h"
+#include "tft.h"
 
 #define LOG_PATH   "/sdcard/app.log"
 #define CONFIG_PATH "/sdcard/config.json"
@@ -29,7 +30,7 @@ static float last_humidity_percent = 0.0f;
 
 /* Handle da task principal para Task Notification a partir da task de configuração */
 static TaskHandle_t main_task_handle = NULL;
-
+/*
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
 #include "driver/usb_serial_jtag.h"
 #endif
@@ -50,6 +51,7 @@ static void console_flush(void)
         tinyusb_cdcacm_write_flush();                             // flush USB-CDC (TinyUSB)
     #endif
 }
+*/
 
 /* Converte código de erro do serviço SD para string legível */
 static const char* sd_status_str(sd_status_t s)
@@ -125,7 +127,6 @@ static void config_task(void *pvParameters)
 }
 
 /* Task que faz leitura periódica do DHT20 e atualiza os últimos valores globais */
-/* Task que faz leitura periódica do DHT20 e atualiza os últimos valores globais */
 static void sensor_task(void *pvParameters)
 {
     (void) pvParameters;
@@ -143,31 +144,17 @@ static void sensor_task(void *pvParameters)
         } else {
             ESP_LOGE(TAG, "Falha ao ler DHT20 (err=%d)", (int) err);
         }
+        /*
         console_flush();
-
         ESP_LOGI(TAG, "a mimir zzz por %lu s...", (unsigned long)sensor_read_period_s);
         console_flush();
 
         // RTC Timer wakeup e light sleep
         esp_sleep_enable_timer_wakeup(sensor_read_period_s * 1000000ULL);
         esp_light_sleep_start();
-    }
-}
+        */
 
-/* Task dedicada ao LED que apenas faz um ciclo simples de cores */
-static void led_blink_task(void *pvParameters)
-{
-    (void) pvParameters;
-
-    while (1) {
-        change_led("red");    // Liga vermelho
-        vTaskDelay(pdMS_TO_TICKS(100));
-
-        change_led("green");  // Liga verde
-        vTaskDelay(pdMS_TO_TICKS(100));
-
-        change_led("yellow"); // Liga amarelo
-        vTaskDelay(pdMS_TO_TICKS(100));
+        vTaskDelay(pdMS_TO_TICKS(sensor_read_period_s * 1000));
     }
 }
 
@@ -201,11 +188,10 @@ void app_main(void)
     ESP_LOGI(TAG, "Configuração concluída. deviceName=\"%s\", sensor_read_period_s=%lu",
              device_name, (unsigned long) sensor_read_period_s);
 
-    /* Inicializa o módulo de LED numa task separada, outras tasks podem trocar a cor pelo change_led() */
-    ESP_ERROR_CHECK(configure_led());
-    if (xTaskCreate(led_blink_task, "led_blink_task", 2048, NULL, 5, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "Falha ao criar led_blink_task");
-    }
+    ESP_ERROR_CHECK(tft_backlight_init());
+
+    /* Inicializa o módulo de LED utilizando a interface para ser usada pelo sdservice*/
+    init_led();
 
     /* Inicializa o sensor DHT20 e cria uma task dedicada à leitura periódica */
     ESP_ERROR_CHECK(dht20_init_auto());

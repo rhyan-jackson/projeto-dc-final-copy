@@ -6,6 +6,7 @@
 #include "freertos/task.h"
 #include "cJSON.h"
 
+#include "led.h"
 #include "sdcard.h"
 
 /* ====== Config mínima do serviço ====== */
@@ -195,20 +196,25 @@ static void sdtask(void *arg)
 
         switch (req.op) {
             case SD_OP_APPEND_LINE: {
+                set_led_blink_color(255, 255, 0, 100);
                 /* Fire-and-forget: tentamos e seguimos; sem notificar ninguém */
                 size_t bytes = 0;
                 (void)wrap_append_line_sdcard(req.path, req.line, &bytes);
                 /* poderias contar erros e, após X falhas, mudar s_state=ERROR */
+                set_led_static_color(0, 0, 0);
             } break;
 
             case SD_OP_WRITE_FILE: {
+                set_led_blink_color(255, 255, 0, 100);
                 /* BLOQUEADO para o chamador: temos de responder */
                 size_t bytes = 0;
                 sd_status_t st = wrap_write_file_sdcard(req.path, req.data, req.len, req.append, &bytes);
                 sd_complete(&req, st, bytes);
+                set_led_static_color(0, 0, 0);
             } break;
 
             case SD_OP_READ_FILE: {
+                set_led_static_color(0, 255, 0);
                 size_t bytes = 0;
                 sd_status_t st;
 
@@ -220,6 +226,7 @@ static void sdtask(void *arg)
                 }
 
                 sd_complete(&req, st, bytes);
+                set_led_static_color(0, 0, 0);
             } break;
 
             default:

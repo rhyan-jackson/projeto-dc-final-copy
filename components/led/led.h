@@ -1,3 +1,11 @@
+/**
+ * @file led.h
+ * @brief API for initializing and controlling the status LED (GPIO or Addressable).
+ *
+ * This module provides functions to initialize the LED peripheral and control its
+ * color and blinking behavior, suitable for microcontrollers like the ESP32.
+ */
+
 #pragma once
 #include "esp_err.h"
 
@@ -6,22 +14,44 @@ extern "C" {
 #endif
 
 /**
- * @brief Inicializa o LED (GPIO ou addressable LED).
+ * @brief Initializes the LED (GPIO or Addressable LED) peripheral.
  *
- * Configura o periférico e apaga o LED no arranque.
+ * Configures the necessary hardware peripheral (e.g., RMT for Addressable LEDs or GPIO)
+ * and ensures the LED is turned off upon startup.
  *
- * @return ESP_OK se a inicialização for bem-sucedida, outro código de erro caso contrário.
+ * @return esp_err_t ESP_OK if the initialization is successful, an error code otherwise.
  */
-esp_err_t configure_led(void);
+esp_err_t init_led(void);
+
+// -----------------------------------------------------------------------------
+// LED Color Control Functions
+// -----------------------------------------------------------------------------
 
 /**
- * @brief Define a cor do LED.
+ * @brief Sets a static, non-blinking color for the LED.
  *
- * @param color Nome da cor: "red", "green", "blue", "yellow", "off".
+ * The LED will maintain this color until another control function is called.
+ * For Addressable LEDs, this color will be applied to all segments.
  *
- * @return ESP_OK se aplicado com sucesso, outro código de erro caso contrário.
+ * @param r The Red component value (0-255).
+ * @param g The Green component value (0-255).
+ * @param b The Blue component value (0-255).
  */
-esp_err_t change_led(const char* color);
+void set_led_static_color(uint8_t r, uint8_t g, uint8_t b);
+
+
+/**
+ * @brief Sets the LED color and starts a blinking sequence.
+ *
+ * The LED will cycle between the specified color (r, g, b) and off,
+ * with the period defined by `period_ms`.
+ *
+ * @param r The Red component value (0-255).
+ * @param g The Green component value (0-255).
+ * @param b The Blue component value (0-255).
+ * @param period_ms The total duration (in milliseconds) of one blink cycle (ON + OFF time).
+ */
+void set_led_blink_color(uint8_t r, uint8_t g, uint8_t b, uint16_t period_ms);
 
 #ifdef __cplusplus
 }

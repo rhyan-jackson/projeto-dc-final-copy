@@ -1,7 +1,11 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdint.h>
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "led_strip.h"
+#include "led.h"
 
 static const char *TAG = "LED";
 
@@ -9,7 +13,35 @@ static const char *TAG = "LED";
 
 static led_strip_handle_t led_strip;
 
-esp_err_t configure_led(void)
+typedef struct {
+    uint8_t red;
+    uint8_t green;
+    uint8_t blue;
+} rgb;
+
+static volatile rgb current_color = {0, 0, 0};
+static volatile bool blink_activate = 0;
+static volatile bool blink_alternate = 1;
+static volatile uint16_t period = 1000;
+
+void led_task (void *arg) {
+    while (1) {
+        if (blink_activate) {
+            if (blink_alternate) {
+                led_strip_set_pixel(led_strip, 0, current_color.red, current_color.green, current_color.blue);
+            } else {
+                led_strip_set_pixel(led_strip, 0, 0, 0, 0);
+            }
+            blink_alternate ^= 1;
+        } else {
+            led_strip_set_pixel(led_strip, 0, current_color.red, current_color.green, current_color.blue);
+        }
+        led_strip_refresh(led_strip);
+        vTaskDelay(pdMS_TO_TICKS(period));
+    }
+}
+
+esp_err_t init_led(void)
 {
     ESP_LOGI(TAG, "Configurando LED addressable...");
 
@@ -18,7 +50,7 @@ esp_err_t configure_led(void)
         .max_leds = 1,
     };
 
-    // Configuração usando RMT (típica para WS2812)
+    // Configuration using RMT (WS2812)
     led_strip_rmt_config_t rmt_config = {
         .resolution_hz = 10 * 1000 * 1000, // 10 MHz
         .flags.with_dma = false,
@@ -36,26 +68,19 @@ esp_err_t configure_led(void)
         return ret;
     }
 
+    xTaskCreate(led_task, "led_task", 2048, NULL, 5, NULL);
+
     ESP_LOGI(TAG, "LED configurado com sucesso.");
     return ESP_OK;
 }
 
-void change_led(const char* color)
-{
-    if (!led_strip) {
-        ESP_LOGW(TAG, "LED não inicializado!");
-        return;
-    }
+void set_led_static_color(uint8_t r, uint8_t g, uint8_t b) {
+    current_color = (rgb) {r, g, b};
+    blink_activate = 0;
+}
 
-    if (strcmp(color, "red") == 0) {
-        led_strip_set_pixel(led_strip, 0, 16, 0, 0); // vermelho
-    } else if (strcmp(color, "green") == 0) {
-        led_strip_set_pixel(led_strip, 0, 0, 16, 0); // verde
-    } else if (strcmp(color, "yellow") == 0) {
-        led_strip_set_pixel(led_strip, 0, 16, 16, 0); // amarelo
-    } else {
-        led_strip_set_pixel(led_strip, 0, 0, 0, 0); // apagar
-    }
-
-    led_strip_refresh(led_strip);
+void set_led_blink_color(uint8_t r, uint8_t g, uint8_t b, uint16_t period_ms) {
+    current_color = (rgb) {r, g, b};
+    blink_activate = 1;
+    period = period_ms;
 }
