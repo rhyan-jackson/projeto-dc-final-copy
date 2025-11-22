@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel ESP32-C6</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="container">
+        <h2>ESP32-C6 Dashboard</h2>
+        
+        <!-- NOVA SECÇÃO: Informações do Sistema -->
+        <div class="info-panel">
+            <div class="info-item">
+                <span class="label">Uptime:</span>
+                <span class="value" id="sys_uptime">--</span> s
+            </div>
+            <div class="info-item">
+                <span class="label">RAM Livre:</span>
+                <span class="value" id="sys_heap">--</span> bytes
+            </div>
+             <div class="info-item">
+                <span class="label">Modelo:</span>
+                <span class="value" id="sys_model">--</span>
+            </div>
+        </div>
+
+        <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
+
+        <h3>Configurações</h3>
+        
+        <!-- O JavaScript vai preencher este espaço com inputs -->
+        <div id="dynamic-form">
+            <p class="loading">A carregar parâmetros...</p>
+        </div>
+
+        <button onclick="salvarConfiguracoes()" id="btn-save">Gravar Alterações</button>
+        <div id="status"></div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

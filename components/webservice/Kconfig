@@ -1,0 +1,17 @@
+menu "Web Server Configuration"
+
+    config WEB_SERVER_STACK_SIZE
+        int "Stack Size do Servidor HTTP"
+        default 8192
+        help
+            Tamanho da pilha (em bytes) para a task do servidor web. 
+            Como usamos I/O de arquivos e buffers de 2KB, 8KB é um valor seguro.
+
+    config WEB_SERVER_MAX_UPLOAD_SIZE
+        int "Tamanho Máximo de Upload (POST)"
+        default 4096
+        help
+            Tamanho máximo (em bytes) aceito na rota /save. 
+            Isso protege a RAM de alocações excessivas se não estiver usando streaming de escrita.
+
+endmenu

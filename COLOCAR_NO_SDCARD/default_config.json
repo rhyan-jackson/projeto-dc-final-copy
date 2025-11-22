@@ -1,0 +1,7 @@
+{
+    "wifi_ssid": "RedePadrao",
+    "wifi_pass": "12345678",
+    "nome_dispositivo": "ESP32-C6-Default",
+    "intervalo_leitura": "60",
+    "debug_mode": "1"
+}

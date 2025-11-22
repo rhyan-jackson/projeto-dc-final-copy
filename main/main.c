@@ -10,12 +10,15 @@
 #include "sdservice.h"
 #include "led.h"
 #include "dht20.h"
+#include "shared.h"
 #include "tft.h"
 
 #define LOG_PATH   "/sdcard/app.log"
 #define CONFIG_PATH "/sdcard/config.json"
 
-static const char *TAG = "MAIN";
+volatile global_data_t global_data; 
+
+static const char *TAG = "main";
 
 /* Período de leitura do sensor em segundos (configurado via JSON) */
 volatile uint32_t sensor_read_period_s = 1;

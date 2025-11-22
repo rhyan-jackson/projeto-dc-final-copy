@@ -1,0 +1,62 @@
+body { 
+    font-family: 'Segoe UI', sans-serif; 
+    background: #f0f2f5; 
+    display: flex; 
+    justify-content: center; 
+    padding: 20px; 
+}
+
+.container { 
+    background: white; 
+    padding: 2rem; 
+    border-radius: 12px; 
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1); 
+    width: 100%; 
+    max-width: 450px; 
+}
+
+/* Estilo do Painel de Info */
+.info-panel {
+    background: #eef2f7;
+    padding: 15px;
+    border-radius: 8px;
+    display: grid;
+    grid-template-columns: 1fr 1fr; /* Duas colunas */
+    gap: 10px;
+}
+
+.info-item {
+    display: flex;
+    flex-direction: column;
+}
+
+.info-item .label {
+    font-size: 0.8rem;
+    color: #777;
+    text-transform: uppercase;
+}
+
+.info-item .value {
+    font-weight: bold;
+    color: #333;
+    font-size: 1.1rem;
+}
+
+h2, h3 { 
+    text-align: center; 
+    color: #333; 
+}
+
+.form-group { margin-bottom: 1rem; }
+label { display: block; margin-bottom: 0.5rem; color: #666; font-weight: 600; font-size: 0.9rem; }
+input { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; font-size: 1rem; }
+input:focus { border-color: #007bff; outline: none; }
+
+button { width: 100%; padding: 12px; background: #007bff; color: white; border: none; border-radius: 6px; font-size: 1rem; cursor: pointer; transition: background 0.2s; margin-top: 1rem; }
+button:hover { background: #0056b3; }
+button:disabled { background: #ccc; cursor: not-allowed; }
+
+#status { text-align: center; margin-top: 1rem; font-size: 0.9rem; min-height: 1.2em; }
+.success { color: green; }
+.error { color: red; }
+.loading { text-align: center; color: #999; font-style: italic; }
