@@ -10,7 +10,7 @@
 #include "cJSON.h"
 #include "sdservice.h"
 #include "wifi.h"
-#include "web_server.h"
+#include "webservice.h"
 #include "shared.h"
 
 // Periféricos (Assumindo que tens os headers)
@@ -73,7 +73,7 @@ static void config_task(void *pvParameters)
 
             // Atualiza mensagem de status para o painel
             snprintf((char*)global_data.status_msg, sizeof(global_data.status_msg), 
-                     "Rodando config: %s", (source_path == USER_CONFIG_PATH) ? "USER" : "DEFAULT");
+            "Rodando config: %s", (strcmp(source_path, USER_CONFIG_PATH) == 0) ? "USER" : "DEFAULT");
 
             cJSON_Delete(root);
             root = NULL;

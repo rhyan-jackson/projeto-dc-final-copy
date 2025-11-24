@@ -71,6 +71,7 @@ static esp_err_t file_get_handler(httpd_req_t *req)
     char filepath[CONFIG_HTTPD_MAX_URI_LEN + 32];
     bool is_config_request = false;
     
+    // 1. Definição do Caminho
     if (strcmp(req->uri, "/") == 0) {
         snprintf(filepath, sizeof(filepath), "/sdcard/www/index.html");
     } 
@@ -82,7 +83,7 @@ static esp_err_t file_get_handler(httpd_req_t *req)
         snprintf(filepath, sizeof(filepath), "/sdcard/www%s", req->uri);
     }
 
-    // Tenta abrir
+    // 2. Tenta abrir o arquivo
     sd_file_handle_t file_handle;
     sd_status_t status = sd_open_read_sync(filepath, &file_handle);
 
@@ -98,6 +99,28 @@ static esp_err_t file_get_handler(httpd_req_t *req)
         return ESP_FAIL;
     }
 
+    /* ==========================================================
+       Definir o Content-Type baseado na extensão
+       ========================================================== */
+    const char *type = "text/plain"; // Default
+    if (strstr(filepath, ".html")) {
+        type = "text/html";
+    } else if (strstr(filepath, ".css")) {
+        type = "text/css";
+    } else if (strstr(filepath, ".js")) {
+        type = "application/javascript";
+    } else if (strstr(filepath, ".json")) {
+        type = "application/json";
+    } else if (strstr(filepath, ".png")) {
+        type = "image/png";
+    } else if (strstr(filepath, ".ico")) {
+        type = "image/x-icon";
+    }
+
+    httpd_resp_set_type(req, type);
+    /* ========================================================== */
+
+    // 3. Aloca buffer para leitura
     char *chunk = malloc(SCRATCH_BUFSIZE);
     if (!chunk) {
         sd_close_sync(file_handle);
@@ -105,6 +128,7 @@ static esp_err_t file_get_handler(httpd_req_t *req)
         return ESP_FAIL;
     }
 
+    // 4. Envia o arquivo em chunks
     size_t bytes_read = 0;
     do {
         status = sd_read_chunk_sync(file_handle, chunk, SCRATCH_BUFSIZE, &bytes_read);
@@ -119,7 +143,7 @@ static esp_err_t file_get_handler(httpd_req_t *req)
 
     sd_close_sync(file_handle);
     free(chunk);
-    httpd_resp_send_chunk(req, NULL, 0);
+    httpd_resp_send_chunk(req, NULL, 0); // Finaliza a resposta
     return ESP_OK;
 }
 

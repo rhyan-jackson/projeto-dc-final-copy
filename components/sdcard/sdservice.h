@@ -67,7 +67,7 @@ sd_status_t sd_read_chunk_sync(sd_file_handle_t handle,
 sd_status_t sd_close_sync(sd_file_handle_t handle);
 
 /* Treat error messages */
-const char* sd_status_str(sd_status_t s)
+const char* sd_status_str(sd_status_t s);
 #ifdef __cplusplus
 }
 #endif
