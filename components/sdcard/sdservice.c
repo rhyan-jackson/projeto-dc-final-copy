@@ -73,6 +73,25 @@ static SemaphoreHandle_t s_sd_mutex = NULL;     // Guards SD access
 static sd_svc_state_t    s_state = SD_SVC_STATE_INIT;
 
 /* =========================================================
+ * External Helpers
+ * ========================================================= */
+const char* sd_status_str(sd_status_t s)
+{
+    switch (s) {
+        case SD_STATUS_OK:              return "OK";
+        case SD_STATUS_ERR_NOT_MOUNTED: return "NOT_MOUNTED";
+        case SD_STATUS_ERR_IO:          return "IO";
+        case SD_STATUS_ERR_TIMEOUT:     return "TIMEOUT";
+        case SD_STATUS_ERR_INVALID_ARG: return "INVALID_ARG";
+        case SD_STATUS_ERR_BUSY:        return "BUSY";
+        case SD_STATUS_ERR_NO_SPACE:    return "NO_SPACE";
+        case SD_STATUS_ERR_INTERNAL:    return "INTERNAL";
+        case SD_STATUS_ERR_PARSE_JSON:  return "PARSE_JSON";
+        default:                        return "UNKNOWN";
+    }
+}
+
+/* =========================================================
  * Internal Helpers
  * ========================================================= */
 static inline void sd_complete(const sd_request_t *req, sd_status_t st, size_t bytes)

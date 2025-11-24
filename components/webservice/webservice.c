@@ -1,4 +1,4 @@
-#include "web_server.h"
+#include "webservice.h"
 #include "sdservice.h"
 #include "esp_log.h"
 #include "esp_http_server.h"
@@ -11,7 +11,7 @@
 #include "cJSON.h" 
 #include "shared.h"
 
-static const char *TAG = "web_server";
+static const char *TAG = "webserver";
 
 #ifndef CONFIG_WEB_SERVER_STACK_SIZE
 #define CONFIG_WEB_SERVER_STACK_SIZE 8192
@@ -23,7 +23,6 @@ static const char *TAG = "web_server";
 
 #define SCRATCH_BUFSIZE  2048 
 
-// TODO: Configurar essa variável na main e fazer ela escrever
 extern volatile global_data_t global_data;
 
 /* ==========================================================================
@@ -31,8 +30,6 @@ extern volatile global_data_t global_data;
    ========================================================================== */
 static esp_err_t system_info_get_handler(httpd_req_t *req)
 {
-
-    // TODO: Vou ter uma estrutura de dados na minha main.c que vai guardar todas as variáveis globais. Qualquer um dos módulos vai poder ler se importarem o "modelo" da esturutra.
 
     // 1. Coleta dados do sistema
     esp_chip_info_t chip_info;
@@ -48,9 +45,9 @@ static esp_err_t system_info_get_handler(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "uptime", uptime_sec);
     cJSON_AddStringToObject(root, "model", "ESP32-C6"); // Pode ser dinâmico se quiser
     // TODO: Adicionar aqui as variáveis que estarão sendo escritas na main
-    // cJSON_AddNumberToObject(root, "temperatura", dados_globais.temperatura);
-    // cJSON_AddNumberToObject(root, "humidade", dados_globais.humidade);
-    // cJSON_AddStringToObject(root, "status_msg", (char*)dados_globais.status_msg);
+    cJSON_AddNumberToObject(root, "temperatura", global_data.temperature);
+    cJSON_AddNumberToObject(root, "humidade", global_data.humidity);
+    cJSON_AddStringToObject(root, "status_msg", (char*)global_data.status_msg);
 
     // 3. Converte para string JSON
     const char *json_response = cJSON_PrintUnformatted(root);
@@ -71,7 +68,7 @@ static esp_err_t system_info_get_handler(httpd_req_t *req)
    ========================================================================== */
 static esp_err_t file_get_handler(httpd_req_t *req)
 {
-    char filepath[128];
+    char filepath[CONFIG_HTTPD_MAX_URI_LEN + 32];
     bool is_config_request = false;
     
     if (strcmp(req->uri, "/") == 0) {

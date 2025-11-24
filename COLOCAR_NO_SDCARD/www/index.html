@@ -11,33 +11,53 @@
     <div class="container">
         <h2>ESP32-C6 Dashboard</h2>
         
-        <!-- NOVA SECÇÃO: Informações do Sistema -->
+        <!-- PAINEL DE SENSOR E SISTEMA -->
         <div class="info-panel">
-            <div class="info-item">
-                <span class="label">Uptime:</span>
-                <span class="value" id="sys_uptime">--</span> s
+            <!-- Dados do Sistema -->
+            <div class="info-group">
+                <h4>Sistema</h4>
+                <div class="info-item">
+                    <span class="label">Uptime:</span>
+                    <span class="value"><span id="sys_uptime">--</span> s</span>
+                </div>
+                <div class="info-item">
+                    <span class="label">RAM Livre:</span>
+                    <span class="value"><span id="sys_heap">--</span> bytes</span>
+                </div>
             </div>
-            <div class="info-item">
-                <span class="label">RAM Livre:</span>
-                <span class="value" id="sys_heap">--</span> bytes
+
+            <!-- Dados do Sensor (Adicionado) -->
+            <div class="info-group">
+                <h4>Sensor (DHT20)</h4>
+                <div class="info-item">
+                    <span class="label">Temperatura:</span>
+                    <span class="value"><span id="sys_temp">--</span> °C</span>
+                </div>
+                <div class="info-item">
+                    <span class="label">Humidade:</span>
+                    <span class="value"><span id="sys_hum">--</span> %</span>
+                </div>
             </div>
-             <div class="info-item">
-                <span class="label">Modelo:</span>
-                <span class="value" id="sys_model">--</span>
-            </div>
+        </div>
+
+        <!-- Barra de Status Global -->
+        <div class="status-bar">
+            <span class="label">Status:</span>
+            <span id="sys_msg" class="value-text">A aguardar dados...</span>
         </div>
 
         <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
 
-        <h3>Configurações</h3>
+        <h3>Editar Configurações</h3>
+        <p class="desc">Altere os valores abaixo e clique em gravar.</p>
         
-        <!-- O JavaScript vai preencher este espaço com inputs -->
+        <!-- O JavaScript vai preencher este espaço com inputs baseados no config.json atual -->
         <div id="dynamic-form">
-            <p class="loading">A carregar parâmetros...</p>
+            <p class="loading">A ler config.json...</p>
         </div>
 
         <button onclick="salvarConfiguracoes()" id="btn-save">Gravar Alterações</button>
-        <div id="status"></div>
+        <div id="status-save"></div>
     </div>
 
     <script src="script.js"></script>

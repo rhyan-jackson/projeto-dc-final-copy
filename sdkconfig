@@ -2244,6 +2244,24 @@ CONFIG_SDCARD_PIN_CLK=21
 CONFIG_SDCARD_PIN_CS=18
 CONFIG_SD_DEBUG_PINS=y
 # end of SD card driver
+
+#
+# Web Server Configuration
+#
+CONFIG_WEB_SERVER_STACK_SIZE=8192
+CONFIG_WEB_SERVER_MAX_UPLOAD_SIZE=4096
+# end of Web Server Configuration
+
+#
+# Wi-fi SoftAP Configuration
+#
+CONFIG_ESP_WIFI_SSID="amigos-engenheiros-esp"
+CONFIG_ESP_WIFI_PASSWORD="andre_e_rhyan"
+CONFIG_ESP_WIFI_CHANNEL=1
+CONFIG_ESP_MAX_STA_CONN=4
+CONFIG_ESP_GTK_REKEYING_ENABLE=y
+CONFIG_ESP_GTK_REKEY_INTERVAL=600
+# end of Wi-fi SoftAP Configuration
 # end of Component config
 
 # CONFIG_IDF_EXPERIMENTAL_FEATURES is not set

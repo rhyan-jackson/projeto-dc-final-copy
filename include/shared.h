@@ -2,13 +2,11 @@
 #define SHARED_H
 
 #include <stdbool.h>
-
-// Apenas a "forma" dos dados
+#include <stdint.h>
 typedef struct {
-    int temperature;
-    int humidity;
-    int sensor_period;
-    bool engine_on;
+    float temperature;
+    float humidity;
+    uint16_t sensor_period_s;
     char status_msg[64];
 } global_data_t;
 

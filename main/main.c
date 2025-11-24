@@ -4,206 +4,204 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_sleep.h"
-#include "esp_rom_uart.h"
+#include "nvs_flash.h"
 
+// Componentes do Projeto
 #include "cJSON.h"
 #include "sdservice.h"
+#include "wifi.h"
+#include "web_server.h"
+#include "shared.h"
+
+// Periféricos (Assumindo que tens os headers)
 #include "led.h"
 #include "dht20.h"
-#include "shared.h"
 #include "tft.h"
 
-#define LOG_PATH   "/sdcard/app.log"
-#define CONFIG_PATH "/sdcard/config.json"
+// --- Definições de Caminhos ---
+#define LOG_PATH            "/sdcard/app.log"
+#define USER_CONFIG_PATH    "/sdcard/www/config.json"
+#define DEFAULT_CONFIG_PATH "/sdcard/default_config.json"
 
+// --- Variáveis Globais (Volatile para acesso seguro entre Tasks) ---
 volatile global_data_t global_data; 
+volatile TaskHandle_t main_task_handle = NULL;
 
-static const char *TAG = "main";
+static const char *TAG = "MAIN";
+static const char *TAG_CONFIG = "CONFIG";
 
-/* Período de leitura do sensor em segundos (configurado via JSON) */
-volatile uint32_t sensor_read_period_s = 1;
-
-/* Nome do dispositivo carregado da configuração */
-#define DEVICE_NAME_MAX_LEN 64
-static char device_name[DEVICE_NAME_MAX_LEN] = "esp32c6";
-
-/* Últimos valores lidos do DHT20, acessíveis por outras tasks */
-static float last_temperature_c = 0.0f;
-static float last_humidity_percent = 0.0f;
-
-/* Handle da task principal para Task Notification a partir da task de configuração */
-static TaskHandle_t main_task_handle = NULL;
-/*
-#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
-#include "driver/usb_serial_jtag.h"
-#endif
-#if CONFIG_ESP_CONSOLE_USB_CDC
-#include "tinyusb.h"
-#include "tusb_cdc_acm.h"
-#endif
-
-static void console_flush(void)
-{
-    fflush(stdout);                  // flush stdio buffers
-
-    #if CONFIG_ESP_CONSOLE_UART
-        esp_rom_output_tx_wait_idle(CONFIG_ESP_CONSOLE_UART_NUM);   // ROM UART flush, no driver needed
-    #elif CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
-        esp_usb_serial_jtag_flush();                              // flush USB-Serial-JTAG
-    #elif CONFIG_ESP_CONSOLE_USB_CDC
-        tinyusb_cdcacm_write_flush();                             // flush USB-CDC (TinyUSB)
-    #endif
-}
-*/
-
-/* Converte código de erro do serviço SD para string legível */
-static const char* sd_status_str(sd_status_t s)
-{
-    switch (s) {
-        case SD_STATUS_OK:              return "OK";
-        case SD_STATUS_ERR_NOT_MOUNTED: return "NOT_MOUNTED";
-        case SD_STATUS_ERR_IO:          return "IO";
-        case SD_STATUS_ERR_TIMEOUT:     return "TIMEOUT";
-        case SD_STATUS_ERR_INVALID_ARG: return "INVALID_ARG";
-        case SD_STATUS_ERR_BUSY:        return "BUSY";
-        case SD_STATUS_ERR_NO_SPACE:    return "NO_SPACE";
-        case SD_STATUS_ERR_INTERNAL:    return "INTERNAL";
-        case SD_STATUS_ERR_PARSE_JSON:  return "PARSE_JSON";
-        default:                        return "UNKNOWN";
-    }
-}
-
-/* Task que lê o ficheiro JSON de configuração e preenche variáveis globais */
+/* ==========================================================================
+   TASK: Configuração (Vigilante)
+   Lê continuamente o arquivo de configuração e atualiza as variáveis globais
+   ========================================================================== */
 static void config_task(void *pvParameters)
 {
     (void) pvParameters;
-
+    
     char json_buf[2048];
     cJSON *root = NULL;
+    const char *source_path = NULL;
+    sd_status_t st;
+    bool first_read_done = false;
 
-    sd_status_t st = sd_read_json_sync(CONFIG_PATH,
-                                       json_buf,
-                                       sizeof(json_buf),
-                                       pdMS_TO_TICKS(5000),
-                                       &root);
+    ESP_LOGI(TAG_CONFIG, "Iniciando monitorizacao de configuracao (ciclo 1s)...");
 
-    if (st != SD_STATUS_OK || root == NULL) {
-        ESP_LOGE(TAG, "sd_read_json_sync falhou (%s)", sd_status_str(st));
-    } else {
-        /* Extrai campos relevantes do JSON */
-        cJSON *dev = cJSON_GetObjectItem(root, "deviceName");
-        cJSON *smp = cJSON_GetObjectItem(root, "samplingMs");
+    while (1) {
+        // 1. Lógica de Fallback (Tenta User -> Falha -> Tenta Default)
+        source_path = USER_CONFIG_PATH;
+        st = sd_read_json_sync(source_path, json_buf, sizeof(json_buf), pdMS_TO_TICKS(2000), &root);
 
-        if (cJSON_IsString(dev) && dev->valuestring != NULL) {
-            /* Copia deviceName para a variável global */
-            strncpy(device_name, dev->valuestring, DEVICE_NAME_MAX_LEN - 1);
-            device_name[DEVICE_NAME_MAX_LEN - 1] = '\0';
-            ESP_LOGI(TAG, "deviceName = %s", device_name);
-        } else {
-            ESP_LOGW(TAG, "deviceName ausente ou inválido");
+        if (st != SD_STATUS_OK || root == NULL) {
+            ESP_LOGW(TAG_CONFIG, "Config usuario falhou (%s). Tentando DEFAULT.", sd_status_str(st));
+            
+            source_path = DEFAULT_CONFIG_PATH;
+            st = sd_read_json_sync(source_path, json_buf, sizeof(json_buf), pdMS_TO_TICKS(2000), &root);
         }
 
-        if (cJSON_IsNumber(smp) && smp->valuedouble > 0) {
-            /* Converte samplingMs em segundos para controlar o período da leitura do sensor */
-            uint32_t sampling_ms = (uint32_t) smp->valuedouble;
-            sensor_read_period_s = sampling_ms / 1000;
-            if (sensor_read_period_s == 0) {
-                sensor_read_period_s = 1; // garante pelo menos 1 segundo
+        // 2. Processamento do JSON
+        if (st == SD_STATUS_OK && root != NULL) {
+            
+            // A. Período do Sensor
+            cJSON *smp = cJSON_GetObjectItem(root, "sensor_period_s");
+            if (cJSON_IsNumber(smp) && smp->valuedouble > 0) {
+                uint32_t sampling_ms = (uint32_t) smp->valuedouble;
+                uint16_t period_s = sampling_ms / 1000;
+                if (period_s == 0) period_s = 1;
+
+                global_data.sensor_period_s = period_s;
             }
-            ESP_LOGI(TAG, "samplingMs = %u (sensor_read_period_s = %lu s)",
-                     sampling_ms, (unsigned long) sensor_read_period_s);
-        } else {
-            ESP_LOGW(TAG, "samplingMs ausente ou inválido");
+
+            // Atualiza mensagem de status para o painel
+            snprintf((char*)global_data.status_msg, sizeof(global_data.status_msg), 
+                     "Rodando config: %s", (source_path == USER_CONFIG_PATH) ? "USER" : "DEFAULT");
+
+            cJSON_Delete(root);
+            root = NULL;
+
+            // Notifica a Main Task apenas na primeira leitura bem sucedida
+            if (!first_read_done && main_task_handle != NULL) {
+                ESP_LOGI(TAG_CONFIG, ">> Primeira config OK. Liberando a Main Task.");
+                xTaskNotifyGive(main_task_handle);
+                first_read_done = true;
+            }
+        } 
+        else {
+            // Caso Crítico (dentro da task): Nem User nem Default funcionaram
+            // ATUALIZADO: Log detalhado
+            ESP_LOGE(TAG_CONFIG, "FALHA TOTAL: Nenhuma configuracao acessivel! (Erro: %s)", sd_status_str(st));
+            snprintf((char*)global_data.status_msg, sizeof(global_data.status_msg), "ERRO: %s", sd_status_str(st));
         }
 
-        /* Liberta a árvore JSON após utilização */
-        cJSON_Delete(root);
+        vTaskDelay(pdMS_TO_TICKS(1000));
     }
-
-    /* Notifica a task principal de que a configuração foi lida e variáveis foram atualizadas */
-    if (main_task_handle != NULL) {
-        xTaskNotifyGive(main_task_handle);
-    }
-
-    /* Neste exemplo a task termina após carregar a configuração */
     vTaskDelete(NULL);
 }
 
-/* Task que faz leitura periódica do DHT20 e atualiza os últimos valores globais */
+/* ==========================================================================
+   TASK: Sensores
+   Lê o DHT20 e atualiza as globais
+   ========================================================================== */
 static void sensor_task(void *pvParameters)
 {
     (void) pvParameters;
-
     float temperature = 0.0f;
     float humidity = 0.0f;
 
     while (1) {
         // Lê o sensor
         esp_err_t err = dht20_read_auto(&temperature, &humidity);
+        
         if (err == ESP_OK) {
-            last_temperature_c = temperature;
-            last_humidity_percent = humidity;
-            ESP_LOGI(TAG, "DHT20: T = %.2f C, H = %.2f %%", temperature, humidity);
+            // Atualiza Quadro Branco Global
+            global_data.temperature = temperature;
+            global_data.humidity = humidity;
+            ESP_LOGI("SENSOR", "DHT20: %.1f C, %.1f %%", temperature, humidity);
         } else {
-            ESP_LOGE(TAG, "Falha ao ler DHT20 (err=%d)", (int) err);
+            ESP_LOGE("SENSOR", "Falha leitura DHT20 (err=%d)", err);
+            snprintf((char*)global_data.status_msg, sizeof(global_data.status_msg), "Erro Sensor");
         }
-        /*
-        console_flush();
-        ESP_LOGI(TAG, "a mimir zzz por %lu s...", (unsigned long)sensor_read_period_s);
-        console_flush();
 
-        // RTC Timer wakeup e light sleep
-        esp_sleep_enable_timer_wakeup(sensor_read_period_s * 1000000ULL);
-        esp_light_sleep_start();
-        */
-
-        vTaskDelay(pdMS_TO_TICKS(sensor_read_period_s * 1000));
+        // Usa o período definido dinamicamente pela config
+        vTaskDelay(pdMS_TO_TICKS(global_data.sensor_period_s * 1000));
     }
 }
 
+/* ==========================================================================
+   MAIN: Orquestração
+   ========================================================================== */
 void app_main(void)
 {
-    /* Guarda o handle da própria task para ser notificada pela task de configuração */
+    // 1. Inicializar Globais com valores seguros (fail-safe)
+    global_data.sensor_period_s = 60; // Default seguro
+    global_data.temperature = 0.0f;
+    global_data.humidity = 0.0f;
+    snprintf((char*)global_data.status_msg, sizeof(global_data.status_msg), "Inicializando...");
+
     main_task_handle = xTaskGetCurrentTaskHandle();
 
-    /* Inicializa o serviço SD (task + fila + montagem do cartão) */
+    // ------------------------------------------------------------
+    // NÍVEL 0: Fundação (NVS) - Crítico
+    // ------------------------------------------------------------
+    esp_err_t ret = nvs_flash_init();
+    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+      ESP_ERROR_CHECK(nvs_flash_erase());
+      ret = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(ret); // Aborta se falhar
+
+    // ------------------------------------------------------------
+    // NÍVEL 1: Sistema de Arquivos (SD) - Crítico
+    // ------------------------------------------------------------
+    ESP_LOGI(TAG, "Iniciando SD Service...");
     if (sd_service_init() != ESP_OK) {
-        ESP_LOGE(TAG, "sd_service_init falhou");
-        vTaskDelay(pdMS_TO_TICKS(2000));
+        ESP_LOGE(TAG, "ERRO CRÍTICO: Falha no SD Card.");
+        ESP_LOGE(TAG, "O sistema vai reiniciar em 5 segundos...");
+        vTaskDelay(pdMS_TO_TICKS(5000));
+        esp_restart(); // Sem SD, o projeto não serve para nada. Reboot.
+    }
+    sd_log_line_async(LOG_PATH, "BOOT: Sistema Iniciado");
+
+    // ------------------------------------------------------------
+    // NÍVEL 2: Conectividade e Interface - Crítico
+    // ------------------------------------------------------------
+    ESP_LOGI(TAG, "Iniciando Wi-Fi...");
+    wifi_init_softap(); // Se falhar internamente, use ESP_ERROR_CHECK lá dentro
+
+    ESP_LOGI(TAG, "Iniciando Web Server...");
+    if (start_webserver() == NULL) {
+        ESP_LOGE(TAG, "Falha ao iniciar WebServer. Reiniciando...");
+        esp_restart();
     }
 
-    /* Registo assíncrono de arranque em ficheiro de log */
-    sd_log_line_async(LOG_PATH, "BOOT OK");
+    // ------------------------------------------------------------
+    // FASE DE CONFIGURAÇÃO (Sincronização)
+    // ------------------------------------------------------------
+    // Cria a task de config para ler o JSON
+    xTaskCreate(config_task, "config_task", 4096, NULL, 5, NULL);
 
-    /* Task de configuração: lê o JSON primeiro e define as variáveis globais */
-    if (xTaskCreate(config_task, "config_task", 4096, NULL, 5, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "Falha ao criar config_task");
-        /* Sem configuração não faz sentido continuar; entra em loop de erro */
-        while (1) {
-            vTaskDelay(pdMS_TO_TICKS(1000));
-        }
+    ESP_LOGI(TAG, "Aguardando primeira configuracao valida...");
+    
+    // Espera até 10 segundos para receber a notificação da config_task
+    if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10000)) == 0) {
+        ESP_LOGW(TAG, "TIMEOUT: Configuração demorou muito ou falhou.");
+        ESP_LOGW(TAG, "Seguindo com valores padrão hardcoded.");
+        // Não reiniciamos, pois o sistema "sobrevive" com defaults
+    } else {
+        ESP_LOGI(TAG, "Configuração carregada com sucesso!");
     }
 
-    ESP_LOGI(TAG, "Aguardando leitura de configuração em %s ...", CONFIG_PATH);
-
-    /* Espera até ser notificada de que a configuração foi carregada */
-    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-    ESP_LOGI(TAG, "Configuração concluída. deviceName=\"%s\", sensor_read_period_s=%lu",
-             device_name, (unsigned long) sensor_read_period_s);
-
+    // ------------------------------------------------------------
+    // NÍVEL 3: Aplicação e Periféricos
+    // ------------------------------------------------------------
     ESP_ERROR_CHECK(tft_backlight_init());
-
-    /* Inicializa o módulo de LED utilizando a interface para ser usada pelo sdservice*/
     init_led();
-
-    /* Inicializa o sensor DHT20 e cria uma task dedicada à leitura periódica */
+    
     ESP_ERROR_CHECK(dht20_init_auto());
-    if (xTaskCreate(sensor_task, "sensor_task", 4096, NULL, 5, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "Falha ao criar sensor_task");
-    }
+    xTaskCreate(sensor_task, "sensor_task", 4096, NULL, 5, NULL);
 
-    /* app_main não precisa fazer mais nada; apenas mantém a task viva */
+    ESP_LOGI(TAG, "Loop principal iniciado. Acesse http://192.168.4.1");
 
+    // Loop infinito da Main (pode ser usado para lógica extra ou Watchdog)
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
