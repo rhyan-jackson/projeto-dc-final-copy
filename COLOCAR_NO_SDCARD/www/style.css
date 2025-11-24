@@ -1,0 +1,77 @@
+body { 
+    font-family: 'Segoe UI', sans-serif; 
+    background: #f0f2f5; 
+    display: flex; 
+    justify-content: center; 
+    padding: 20px; 
+    color: #333;
+}
+
+.container { 
+    background: white; 
+    padding: 2rem; 
+    border-radius: 12px; 
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1); 
+    width: 100%; 
+    max-width: 500px; 
+}
+
+/* Layout em Grid para os sensores */
+.info-panel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 15px;
+    margin-bottom: 15px;
+}
+
+.info-group {
+    background: #eef2f7;
+    padding: 15px;
+    border-radius: 8px;
+}
+
+.info-group h4 {
+    margin: 0 0 10px 0;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    color: #666;
+    border-bottom: 1px solid #ddd;
+    padding-bottom: 5px;
+}
+
+.info-item {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 5px;
+    font-size: 0.95rem;
+}
+
+.info-item .label { color: #555; }
+.info-item .value { font-weight: bold; color: #007bff; }
+
+/* Barra de Status */
+.status-bar {
+    background: #fff3cd;
+    border: 1px solid #ffeeba;
+    color: #856404;
+    padding: 10px;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    text-align: center;
+}
+
+h2, h3 { text-align: center; color: #333; margin-top: 0; }
+.desc { text-align: center; color: #777; font-size: 0.9rem; margin-bottom: 15px; }
+
+.form-group { margin-bottom: 1rem; }
+label { display: block; margin-bottom: 0.5rem; color: #444; font-weight: 600; }
+input { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
+input:focus { border-color: #007bff; outline: none; box-shadow: 0 0 0 2px rgba(0,123,255,0.2); }
+
+button { width: 100%; padding: 12px; background: #28a745; color: white; border: none; border-radius: 6px; font-size: 1rem; cursor: pointer; transition: background 0.2s; margin-top: 10px; }
+button:hover { background: #218838; }
+button:disabled { background: #ccc; cursor: progress; }
+
+#status-save { text-align: center; margin-top: 1rem; font-weight: bold; min-height: 1.2em; }
+.success { color: green; }
+.error { color: red; }
