@@ -26,6 +26,7 @@
 // --- Variáveis Globais (Volatile para acesso seguro entre Tasks) ---
 volatile global_data_t global_data; 
 volatile TaskHandle_t main_task_handle = NULL;
+volatile TaskHandle_t config_task_handle = NULL;
 
 static const char *TAG = "MAIN";
 static const char *TAG_CONFIG = "CONFIG";
@@ -46,7 +47,11 @@ static void config_task(void *pvParameters)
 
     ESP_LOGI(TAG_CONFIG, "Iniciando monitorizacao de configuracao (ciclo 1s)...");
 
+    TickType_t wait_time = 0;
+
     while (1) {
+        ulTaskNotifyTake(pdTRUE, wait_time);
+
         // 1. Lógica de Fallback (Tenta User -> Falha -> Tenta Default)
         source_path = USER_CONFIG_PATH;
         st = sd_read_json_sync(source_path, json_buf, sizeof(json_buf), pdMS_TO_TICKS(2000), &root);
@@ -80,16 +85,19 @@ static void config_task(void *pvParameters)
 
             // Notifica a Main Task apenas na primeira leitura bem sucedida
             if (!first_read_done && main_task_handle != NULL) {
-                ESP_LOGI(TAG_CONFIG, ">> Primeira config OK. Liberando a Main Task.");
+                ESP_LOGI(TAG_CONFIG, "Primeira config OK. Liberando a Main Task.");
                 xTaskNotifyGive(main_task_handle);
                 first_read_done = true;
             }
+
+            wait_time = pdMS_TO_TICKS(5 * 60000);
         } 
         else {
             // Caso Crítico (dentro da task): Nem User nem Default funcionaram
             // ATUALIZADO: Log detalhado
             ESP_LOGE(TAG_CONFIG, "FALHA TOTAL: Nenhuma configuracao acessivel! (Erro: %s)", sd_status_str(st));
             snprintf((char*)global_data.status_msg, sizeof(global_data.status_msg), "ERRO: %s", sd_status_str(st));
+            wait_time = pdMS_TO_TICKS(5000);
         }
 
         vTaskDelay(pdMS_TO_TICKS(1000));
@@ -97,35 +105,6 @@ static void config_task(void *pvParameters)
     vTaskDelete(NULL);
 }
 
-/* ==========================================================================
-   TASK: Sensores
-   Lê o DHT20 e atualiza as globais
-   ========================================================================== 
-static void sensor_task(void *pvParameters)
-{
-    (void) pvParameters;
-    float temperature = 0.0f;
-    float humidity = 0.0f;
-
-    while (1) {
-        // Lê o sensor
-        esp_err_t err = dht20_read_auto(&temperature, &humidity);
-        
-        if (err == ESP_OK) {
-            // Atualiza Quadro Branco Global
-            global_data.temperature = temperature;
-            global_data.humidity = humidity;
-            ESP_LOGI("SENSOR", "DHT20: %.1f C, %.1f %%", temperature, humidity);
-        } else {
-            ESP_LOGE("SENSOR", "Falha leitura DHT20 (err=%d)", err);
-            snprintf((char*)global_data.status_msg, sizeof(global_data.status_msg), "Erro Sensor");
-        }
-
-        // Usa o período definido dinamicamente pela config
-        vTaskDelay(pdMS_TO_TICKS(global_data.sensor_period_s * 1000));
-    }
-}
-*/
 /* ==========================================================================
    MAIN: Orquestração
    ========================================================================== */
@@ -177,7 +156,7 @@ void app_main(void)
     // FASE DE CONFIGURAÇÃO (Sincronização)
     // ------------------------------------------------------------
     // Cria a task de config para ler o JSON
-    xTaskCreate(config_task, "config_task", 4096, NULL, 5, NULL);
+    xTaskCreate(config_task, "config_task", 4096, NULL, 5, &config_task_handle);
 
     ESP_LOGI(TAG, "Aguardando primeira configuracao valida...");
     
