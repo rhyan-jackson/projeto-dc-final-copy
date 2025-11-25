@@ -4,11 +4,36 @@ Engineer buddies:
 * André Vasconcelos
 * Rhyan Matos
 
-## Note to the professor
+# Weekly 3 Progress Report
 
-> **Note:** Please also review the branch **`wifi-and-webpanel` and folder "transition"**.
-> This transition folder has AI-generated code that will be used as base for our implementation and ideas.
-> This branch has not yet been merged into **`main`**, but it includes a more complete and detailed implementation of SD card logging features.
+**Week:** 3
+**Contributions:**
+* **118827:** 50 %
+* **120495:** 50 %
+
+---
+
+## Progress Achieved
+
+### 1. Wi-Fi Connectivity
+In the previous week, connectivity was merely experimental. This week, the `wifi` component was structured to operate in **SoftAP** (Access Point) mode. The device now creates its own network (SSID and Password configurable via Kconfig), allowing direct client connection for initial configuration and monitoring.
+
+### 2. Sensor Readings - DHT20 (Completed)
+The dedicated *FreeRTOS Task* for interacting with the DHT20 sensor was finalized. A protected shared data structure (`global_data`) was implemented, ensuring that sensor readings do not block the main flow and that data is securely available for other services (such as the Web server).
+
+### 3. Web Interface and Dashboard (Completed)
+Full development of the `webservice` component. The ESP32-C6 now hosts an HTTP server capable of:
+* **Serving Static Files:** Direct reading of HTML, CSS, and JS from the SD card.
+* **REST API:** Implementation of endpoints (`/api/system` and `/save`) for real-time data reading (JSON) and configuration saving.
+* **Frontend:** Creation of a visual dashboard (thermometer, humidity gauge, and system charts) with automatic updates via AJAX.
+
+### 4. File Architecture and Configuration (Refactoring)
+The SD card service (`sdservice`) was rewritten to support **multitasking** (using Mutexes) and **streaming reading** (chunks), preventing RAM exhaustion when serving large files to the browser. Additionally, a robust JSON configuration system with a *fallback* mechanism (attempts to read user configuration; if it fails, loads default configuration) was implemented.
+
+---
+
+## Next Steps
+* Validate and stabilize MQTT communication (QoS and reconnection tests).
 
 ## TODO
 ### 💡 LED Module Improvements
@@ -19,8 +44,8 @@ Engineer buddies:
 
 ### ⚙️ Module Initialization and Task Management
 
-* [ ] Modify `dht20_init()` to initialize and start the `sensor_task` directly within the DHT20 module.
-* [ ] Extract the configuration logic/task initialization into a dedicated external module.
+* [x] Modify `dht20_init()` to initialize and start the `sensor_task` directly within the DHT20 module.
+* [x] Extract the configuration logic/task initialization into a dedicated external module.
 
 ### 📝 Documentation and Code Cleanup
 
@@ -33,6 +58,6 @@ Engineer buddies:
 | :---: | :---: | :---: |
 | **Week #1** | 50% | 50% |
 | **Week #2** | 50% | 50% |
-| **Week #3** | 0% | 0% |
+| **Week #3** | 50% | 50% |
 | **Week #4** | 0% | 0% |
 | **Week #5** | 0% | 0% |
