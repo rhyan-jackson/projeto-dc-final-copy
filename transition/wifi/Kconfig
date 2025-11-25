@@ -1,7 +1,0 @@
-# main/Kconfig
-
-menu "Main application"
-
-    # Add application-specific configuration options here if needed.
-
-endmenu

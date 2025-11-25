@@ -5,6 +5,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/i2c_master.h"
+#include "shared.h"
 
 #define DHT20_ADDR 0x38
 #define TAG "DHT20"
@@ -23,6 +24,35 @@
 
 static i2c_master_bus_handle_t bus_handle;
 static i2c_master_dev_handle_t dev_handle;
+
+extern volatile global_data_t global_data;
+
+static void sensor_task(void *pvParameters)
+{
+    (void) pvParameters;
+    float temperature = 0.0f;
+    float humidity = 0.0f;
+
+    while (1) {
+        // Lê o sensor
+        esp_err_t err = dht20_read(&temperature, &humidity);
+        
+        if (err == ESP_OK) {
+            // Atualiza Quadro Branco Global
+            global_data.temperature = temperature;
+            global_data.humidity = humidity;
+            ESP_LOGI("SENSOR", "DHT20: %.1f C, %.1f %%", temperature, humidity);
+        } else {
+            ESP_LOGE("SENSOR", "Falha leitura DHT20 (err=%d)", err);
+            snprintf((char*)global_data.status_msg, sizeof(global_data.status_msg), "Erro Sensor");
+        }
+
+        // Usa o período definido dinamicamente pela config
+        ESP_LOGI("SENSOR", "Período configurado: %d s", global_data.sensor_period_s);
+
+        vTaskDelay(pdMS_TO_TICKS(global_data.sensor_period_s * 1000));
+    }
+}
 
 static uint8_t dht20_crc8(const uint8_t *data, size_t len)
 {
@@ -47,7 +77,7 @@ static esp_err_t dht20_read_raw(uint8_t *buf)
     return i2c_master_receive(dev_handle, buf, DHT20_READ_LEN, I2C_TIMEOUT_TICKS);
 }
 
-esp_err_t dht20_init_auto(void)
+esp_err_t dht20_init(void)
 {
     i2c_master_bus_config_t bus_config = {
         .i2c_port = I2C_MASTER_NUM,
@@ -67,10 +97,13 @@ esp_err_t dht20_init_auto(void)
     ESP_ERROR_CHECK(i2c_master_bus_add_device(bus_handle, &dev_config, &dev_handle));
 
     vTaskDelay(pdMS_TO_TICKS(100)); // espera sensor iniciar
+
+    xTaskCreate(sensor_task, "sensor_task", 4096, NULL, 5, NULL);
+
     return ESP_OK;
 }
 
-esp_err_t dht20_read_auto(float *temperature_c, float *humidity_percent)
+esp_err_t dht20_read(float *temperature_c, float *humidity_percent)
 {
     uint8_t raw[DHT20_READ_LEN];
     ESP_RETURN_ON_ERROR(dht20_send_measure_command(), TAG, "Falha ao enviar comando");
@@ -88,6 +121,5 @@ esp_err_t dht20_read_auto(float *temperature_c, float *humidity_percent)
 
     if (humidity_percent) *humidity_percent = (float)hum_raw * 100.0f / 1048576.0f;
     if (temperature_c) *temperature_c = (float)temp_raw * 200.0f / 1048576.0f - 50.0f;
-
     return ESP_OK;
 }

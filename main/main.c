@@ -64,11 +64,11 @@ static void config_task(void *pvParameters)
             // A. Período do Sensor
             cJSON *smp = cJSON_GetObjectItem(root, "sensor_period_s");
             if (cJSON_IsNumber(smp) && smp->valuedouble > 0) {
-                uint32_t sampling_ms = (uint32_t) smp->valuedouble;
-                uint16_t period_s = sampling_ms / 1000;
+                uint16_t period_s = (uint32_t) smp->valuedouble;
                 if (period_s == 0) period_s = 1;
 
                 global_data.sensor_period_s = period_s;
+
             }
 
             // Atualiza mensagem de status para o painel
@@ -100,7 +100,7 @@ static void config_task(void *pvParameters)
 /* ==========================================================================
    TASK: Sensores
    Lê o DHT20 e atualiza as globais
-   ========================================================================== */
+   ========================================================================== 
 static void sensor_task(void *pvParameters)
 {
     (void) pvParameters;
@@ -125,7 +125,7 @@ static void sensor_task(void *pvParameters)
         vTaskDelay(pdMS_TO_TICKS(global_data.sensor_period_s * 1000));
     }
 }
-
+*/
 /* ==========================================================================
    MAIN: Orquestração
    ========================================================================== */
@@ -196,8 +196,8 @@ void app_main(void)
     ESP_ERROR_CHECK(tft_backlight_init());
     init_led();
     
-    ESP_ERROR_CHECK(dht20_init_auto());
-    xTaskCreate(sensor_task, "sensor_task", 4096, NULL, 5, NULL);
+    ESP_ERROR_CHECK(dht20_init());
+    
 
     ESP_LOGI(TAG, "Loop principal iniciado. Acesse http://192.168.4.1");
 
