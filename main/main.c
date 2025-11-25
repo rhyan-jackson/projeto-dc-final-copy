@@ -69,7 +69,7 @@ static void config_task(void *pvParameters)
             // A. Período do Sensor
             cJSON *smp = cJSON_GetObjectItem(root, "sensor_period_s");
             if (cJSON_IsNumber(smp) && smp->valuedouble > 0) {
-                uint16_t period_s = (uint32_t) smp->valuedouble;
+                uint16_t period_s = (uint16_t) smp->valuedouble;
                 if (period_s == 0) period_s = 1;
 
                 global_data.sensor_period_s = period_s;
@@ -157,7 +157,7 @@ void app_main(void)
     // ------------------------------------------------------------
     // Cria a task de config para ler o JSON
     TaskHandle_t temp_handle = NULL;
-    xTaskCreate(config_task, "config_task", 4096, NULL, 5, &config_task_handle);
+    xTaskCreate(config_task, "config_task", 4096, NULL, 5, &temp_handle);
     config_task_handle = temp_handle;
 
     ESP_LOGI(TAG, "Aguardando primeira configuracao valida...");
