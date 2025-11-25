@@ -1,4 +1,4 @@
-# components/sdcard/CMakeLists.txt
+# components/wifi/CMakeLists.txt
 
 idf_component_register(SRCS "wifi.c"
                     INCLUDE_DIRS "."

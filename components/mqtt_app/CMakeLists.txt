@@ -1,0 +1,8 @@
+# components/mqtt_app/CMakeLists.txt
+
+idf_component_register(
+    SRCS "mqtt_app.c"
+    INCLUDE_DIRS "." "../../include"
+    PRIV_REQUIRES mqtt esp_partition nvs_flash esp_netif app_update
+    EMBED_TXTFILES "certs/server_cert.pem"
+)

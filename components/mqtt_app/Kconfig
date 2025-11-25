@@ -1,0 +1,13 @@
+# components/mqtt_app/Kconfig
+
+menu "Configuração do Broker"
+
+config BROKER_URI
+    string "URI Broker"
+    default "mqtts://192.168.4.4:8883"
+    help
+        Define o endereço do servidor MQTT (Broker) ao qual o ESP32 se deve conectar.
+        
+        Certifica-te que o IP e a porta correspondem à configuração do teu servidor.
+
+endmenu

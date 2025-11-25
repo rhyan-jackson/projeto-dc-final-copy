@@ -17,6 +17,7 @@
 #include "led.h"
 #include "dht20.h"
 #include "tft.h"
+#include "mqtt_app.h"
 
 // --- Definições de Caminhos ---
 #define LOG_PATH            "/sdcard/app.log"
@@ -176,6 +177,14 @@ void app_main(void)
     // ------------------------------------------------------------
     ESP_ERROR_CHECK(tft_backlight_init());
     init_led();
+
+    if (mqtt_app_start() != ESP_OK) {
+        ESP_LOGE(TAG, "ERRO CRÍTICO: MQTT não iniciou. A reiniciar...");
+        // Opcional: reiniciar o ESP se o MQTT for vital
+        // esp_restart(); 
+    } else {
+        ESP_LOGI(TAG, "MQTT iniciado com sucesso");
+    }
     
     ESP_ERROR_CHECK(dht20_init());
     
