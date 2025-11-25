@@ -156,7 +156,9 @@ void app_main(void)
     // FASE DE CONFIGURAÇÃO (Sincronização)
     // ------------------------------------------------------------
     // Cria a task de config para ler o JSON
+    TaskHandle_t temp_handle = NULL;
     xTaskCreate(config_task, "config_task", 4096, NULL, 5, &config_task_handle);
+    config_task_handle = temp_handle;
 
     ESP_LOGI(TAG, "Aguardando primeira configuracao valida...");
     
