@@ -8,7 +8,7 @@
 #include "shared.h"
 
 #define DHT20_ADDR 0x38
-#define TAG "DHT20"
+#define TAG "dht20"
 #define DHT20_MEASURE_CMD_0 0xAC
 #define DHT20_MEASURE_CMD_1 0x33
 #define DHT20_MEASURE_CMD_2 0x00
@@ -41,14 +41,11 @@ static void sensor_task(void *pvParameters)
             // Atualiza Quadro Branco Global
             global_data.temperature = temperature;
             global_data.humidity = humidity;
-            ESP_LOGI("SENSOR", "DHT20: %.1f C, %.1f %%", temperature, humidity);
+            ESP_LOGI(TAG, "%.1f C, %.1f %% (%d sec.)", temperature, humidity, global_data.sensor_period_s);
         } else {
-            ESP_LOGE("SENSOR", "Falha leitura DHT20 (err=%d)", err);
+            ESP_LOGE(TAG, "Falha de leitura (err=%d)", err);
             snprintf((char*)global_data.status_msg, sizeof(global_data.status_msg), "Erro Sensor");
         }
-
-        // Usa o período definido dinamicamente pela config
-        ESP_LOGI("SENSOR", "Período configurado: %d s", global_data.sensor_period_s);
 
         vTaskDelay(pdMS_TO_TICKS(global_data.sensor_period_s * 1000));
     }

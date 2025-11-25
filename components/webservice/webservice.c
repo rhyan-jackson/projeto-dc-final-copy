@@ -24,6 +24,7 @@ static const char *TAG = "webserver";
 #define SCRATCH_BUFSIZE  2048 
 
 extern volatile global_data_t global_data;
+extern volatile TaskHandle_t config_task_handle;
 
 /* ==========================================================================
    HANDLER API: Informações do Sistema em Tempo Real (JSON)
@@ -178,6 +179,12 @@ static esp_err_t data_post_handler(httpd_req_t *req)
     sd_response_t resp;
     sd_status_t st = sd_write_file_sync("/sdcard/www/config.json", 
                                         buf, ret, false, pdMS_TO_TICKS(2000), &resp);
+
+    if (config_task_handle != NULL) {
+        xTaskNotifyGive(config_task_handle);
+        ESP_LOGI(TAG, "Notificacao enviada para recarregar configs.");
+    }
+
     free(buf);
 
     if (st == SD_STATUS_OK) {
