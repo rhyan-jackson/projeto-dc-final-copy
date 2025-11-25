@@ -40,10 +40,15 @@ static esp_err_t system_info_get_handler(httpd_req_t *req)
     
     // Uptime em segundos (esp_timer_get_time retorna microsegundos)
     uint32_t uptime_sec = esp_timer_get_time() / 1000000;
+    uint32_t free_heap = esp_get_free_heap_size();
+    uint32_t total_heap = heap_caps_get_total_size(MALLOC_CAP_DEFAULT);
+    uint32_t used_heap = total_heap - free_heap;
     
     // Adiciona os campos
     cJSON_AddNumberToObject(root, "uptime", uptime_sec);
     cJSON_AddStringToObject(root, "model", "ESP32-C6"); // Pode ser dinâmico se quiser
+    cJSON_AddNumberToObject(root, "total_heap", total_heap);
+    cJSON_AddNumberToObject(root, "used_heap", used_heap);
     // TODO: Adicionar aqui as variáveis que estarão sendo escritas na main
     cJSON_AddNumberToObject(root, "temperatura", global_data.temperature);
     cJSON_AddNumberToObject(root, "humidade", global_data.humidity);

@@ -1,77 +1,207 @@
+/* --- GERAL (DARK MODE) --- */
 body { 
     font-family: 'Segoe UI', sans-serif; 
-    background: #f0f2f5; 
+    background-color: #121212; 
+    color: #e0e0e0;            
     display: flex; 
     justify-content: center; 
     padding: 20px; 
-    color: #333;
+    min-height: 100vh;
 }
 
 .container { 
-    background: white; 
+    background-color: #1e1e1e; 
     padding: 2rem; 
-    border-radius: 12px; 
-    box-shadow: 0 4px 12px rgba(0,0,0,0.1); 
+    border-radius: 16px; 
+    box-shadow: 0 8px 24px rgba(0,0,0,0.6); 
     width: 100%; 
     max-width: 500px; 
+    border: 1px solid #333;    
 }
 
-/* Layout em Grid para os sensores */
-.info-panel {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 15px;
+h2, h3 { text-align: center; color: #ffffff; margin-top: 0; font-weight: 600; }
+.desc { text-align: center; color: #a0a0a0; font-size: 0.9rem; margin-bottom: 20px; }
+
+/* Grupos de Info */
+.info-group { 
+    background-color: #262626; 
+    padding: 20px; 
+    border-radius: 12px; 
     margin-bottom: 15px;
+    border: 1px solid #333;
 }
 
-.info-group {
-    background: #eef2f7;
-    padding: 15px;
-    border-radius: 8px;
+.info-group h4 { 
+    margin: 0 0 15px 0; 
+    font-size: 0.85rem; 
+    text-transform: uppercase; 
+    letter-spacing: 1px;
+    color: #888; 
+    border-bottom: 1px solid #444; 
+    padding-bottom: 8px; 
 }
 
-.info-group h4 {
-    margin: 0 0 10px 0;
-    font-size: 0.85rem;
-    text-transform: uppercase;
-    color: #666;
-    border-bottom: 1px solid #ddd;
-    padding-bottom: 5px;
-}
+.info-item { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 0.95rem; }
+.info-item .label { color: #aaa; }
+.info-item .value { font-weight: bold; color: #4dabf7; }
 
-.info-item {
+/* --- LAYOUT DOS SENSORES --- */
+.sensor-row {
     display: flex;
-    justify-content: space-between;
-    margin-bottom: 5px;
-    font-size: 0.95rem;
+    justify-content: space-around;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 20px;
 }
 
-.info-item .label { color: #555; }
-.info-item .value { font-weight: bold; color: #007bff; }
-
-/* Barra de Status */
-.status-bar {
-    background: #fff3cd;
-    border: 1px solid #ffeeba;
-    color: #856404;
-    padding: 10px;
-    border-radius: 6px;
-    font-size: 0.9rem;
-    text-align: center;
+/* --- WIDGET TERMÔMETRO --- */
+.thermometer-widget {
+    background-color: #161616;
+    width: 90px;
+    height: 200px;
+    border-radius: 20px;
+    padding: 15px 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+    position: relative;
+    border: 1px solid #333;
 }
 
-h2, h3 { text-align: center; color: #333; margin-top: 0; }
-.desc { text-align: center; color: #777; font-size: 0.9rem; margin-bottom: 15px; }
+.thermometer-value {
+    color: #ffc107;
+    font-size: 1.8rem;
+    font-weight: bold;
+    margin-bottom: 10px;
+    font-family: sans-serif;
+    transition: color 0.5s ease, text-shadow 0.5s ease;
+}
 
+.thermometer-track {
+    background-color: #333; 
+    width: 14px;
+    height: 120px;
+    border-radius: 10px;
+    position: relative;
+    z-index: 1;
+}
+
+.thermometer-fill {
+    background-color: #2f80ed;
+    width: 100%;
+    border-radius: 10px;
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    z-index: 2;
+    transition: height 0.5s ease-out, background-color 0.5s ease, box-shadow 0.5s ease;
+}
+
+.thermometer-bulb {
+    width: 24px;
+    height: 24px;
+    background-color: #2f80ed;
+    border-radius: 50%;
+    position: absolute;
+    bottom: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    transition: background-color 0.5s ease, box-shadow 0.5s ease;
+}
+
+/* --- WIDGET HUMIDADE --- */
+.humidity-widget {
+    background-color: #161616;
+    width: 130px;
+    height: 130px;
+    border-radius: 20px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+    border: 1px solid #333;
+}
+
+.humidity-gauge {
+    position: relative;
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    background: conic-gradient(#00d2ff 0%, #333 0%); 
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    box-shadow: 0 0 15px rgba(0, 210, 255, 0.1);
+    transition: background 0.5s ease, box-shadow 0.5s ease;
+}
+
+.humidity-center {
+    width: 80px;
+    height: 80px;
+    background-color: #161616;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 2;
+}
+
+.humidity-value {
+    color: #00d2ff;
+    font-size: 1.4rem;
+    font-weight: bold;
+    font-family: sans-serif;
+    transition: color 0.5s ease, text-shadow 0.5s ease;
+}
+
+.humidity-label { color: #666; font-size: 0.7rem; margin-top: 2px; }
+
+/* --- INPUTS E FORMULÁRIOS --- */
 .form-group { margin-bottom: 1rem; }
-label { display: block; margin-bottom: 0.5rem; color: #444; font-weight: 600; }
-input { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; }
-input:focus { border-color: #007bff; outline: none; box-shadow: 0 0 0 2px rgba(0,123,255,0.2); }
+label { display: block; margin-bottom: 0.5rem; color: #ccc; font-weight: 600; }
+input { width: 100%; padding: 10px; background-color: #2b2b2b; border: 1px solid #444; color: #fff; border-radius: 6px; box-sizing: border-box; }
+input:focus { border-color: #4dabf7; outline: none; }
+.loading { color: #888; font-style: italic; }
 
-button { width: 100%; padding: 12px; background: #28a745; color: white; border: none; border-radius: 6px; font-size: 1rem; cursor: pointer; transition: background 0.2s; margin-top: 10px; }
-button:hover { background: #218838; }
-button:disabled { background: #ccc; cursor: progress; }
+/* --- STATUS BAR --- */
+.status-bar { margin-top: 20px; padding: 10px; background: #2a2005; border: 1px solid #4d3e0a; color: #ffda6a; border-radius: 6px; text-align: center; font-size: 0.9rem; }
 
-#status-save { text-align: center; margin-top: 1rem; font-weight: bold; min-height: 1.2em; }
-.success { color: green; }
-.error { color: red; }
+#status-save { text-align: center; margin-top: 1rem; font-weight: bold; }
+.success { color: #4cd964; }
+.error { color: #ff5252; }
+
+/* --- BOTÕES DE AÇÃO (Lado a Lado) --- */
+.buttons {
+    display: flex;      /* Coloca lado a lado */
+    gap: 15px;          /* Espaço entre eles */
+    margin-top: 15px;
+}
+
+button { 
+    width: 100%; 
+    padding: 12px; 
+    border: none; 
+    border-radius: 6px; 
+    font-size: 1rem; 
+    cursor: pointer; 
+    transition: filter 0.2s;
+    font-weight: 600;
+}
+
+button:hover { filter: brightness(1.1); }
+button:disabled { background: #444; color: #888; cursor: not-allowed; }
+
+/* Estilo do Botão Gravar (Verde) */
+#btn-save {
+    background: #198754; 
+    color: white; 
+}
+
+/* Estilo do Botão Repor (Amarelo) */
+#btn-reset {
+    background: #ffc107; /* Amarelo tipo 'Warning' */
+    color: #121212;      /* Texto escuro para contraste */
+}

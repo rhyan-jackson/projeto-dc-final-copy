@@ -9,11 +9,9 @@
 <body>
 
     <div class="container">
-        <h2>ESP32-C6 Dashboard</h2>
+        <h2>Dashboard ESP32</h2>
         
-        <!-- PAINEL DE SENSOR E SISTEMA -->
-        <div class="info-panel">
-            <!-- Dados do Sistema -->
+        <div class="info-panel-top">
             <div class="info-group">
                 <h4>Sistema</h4>
                 <div class="info-item">
@@ -22,25 +20,36 @@
                 </div>
                 <div class="info-item">
                     <span class="label">RAM Livre:</span>
-                    <span class="value"><span id="sys_heap">--</span> bytes</span>
-                </div>
-            </div>
-
-            <!-- Dados do Sensor (Adicionado) -->
-            <div class="info-group">
-                <h4>Sensor (DHT20)</h4>
-                <div class="info-item">
-                    <span class="label">Temperatura:</span>
-                    <span class="value"><span id="sys_temp">--</span> °C</span>
-                </div>
-                <div class="info-item">
-                    <span class="label">Humidade:</span>
-                    <span class="value"><span id="sys_hum">--</span> %</span>
+                    <span class="value"><span id="sys_used_heap">--</span>/<span id="sys_total_heap">--</span> KB</span>
                 </div>
             </div>
         </div>
 
-        <!-- Barra de Status Global -->
+        <div class="info-group">
+            <h4>Ambiente (DHT20)</h4>
+            
+            <div class="sensor-row">
+                
+                <div class="thermometer-widget">
+                    <div class="thermometer-value" id="sys_temp_text">--°</div>
+                    <div class="thermometer-track">
+                        <div class="thermometer-fill" id="sys_temp_bar" style="height: 0%;"></div>
+                        <div class="thermometer-bulb"></div>
+                    </div>
+                </div>
+
+                <div class="humidity-widget">
+                    <div class="humidity-gauge" id="sys_hum_gauge">
+                        <div class="humidity-center">
+                            <div class="humidity-value" id="sys_hum_text">--%</div>
+                            <div class="humidity-label">HR</div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
         <div class="status-bar">
             <span class="label">Status:</span>
             <span id="sys_msg" class="value-text">A aguardar dados...</span>
@@ -48,15 +57,17 @@
 
         <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
 
-        <h3>Editar Configurações</h3>
-        <p class="desc">Altere os valores abaixo e clique em gravar.</p>
+        <h3>Configurações</h3>
+        <p class="desc">Altere os valores e clique em gravar.</p>
         
-        <!-- O JavaScript vai preencher este espaço com inputs baseados no config.json atual -->
         <div id="dynamic-form">
             <p class="loading">A ler config.json...</p>
         </div>
 
-        <button onclick="salvarConfiguracoes()" id="btn-save">Gravar Alterações</button>
+        <div class="buttons">
+            <button onclick="salvarConfiguracoes()" id="btn-save">Gravar Alterações</button>
+            <button onclick="reporConfiguracoes()" id="btn-reset">Repor Alterações</button>
+        </div>
         <div id="status-save"></div>
     </div>
 
