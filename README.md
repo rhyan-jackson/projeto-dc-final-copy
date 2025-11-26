@@ -1,132 +1,163 @@
-# Projeto de Dispositivos Conectados
+# 🌐 Connected Devices Project – Progress Report
 
-**Engineer buddies:**
-* André Vasconcelos
-* Rhyan Matos
-
----
-
-# 📅 Relatório de Progresso do Projeto
-
-Este documento detalha a evolução do desenvolvimento do firmware, organizado por semanas de implementação (da mais recente para a inicial), mapeando as funcionalidades desenvolvidas contra os requisitos funcionais propostos.
+## 👥 Engineer Buddies
+- **André Vasconcelos**  
+- **Rhyan Matos**
 
 ---
 
-## Semana 3: Conectividade, Webserver e MQTT (22 Nov - 26 Nov)
+# 📅 Project Progress Report
 
-**Contribuições:** Rhyan Matos: 50% | André Vasconcelos: 50%
-
-**Progresso:**
-
-* **Conectividade Wi-Fi (SoftAP):** (Completa)
-    * *Requisito:* Publicação/Conectividade Wi-Fi.
-    * *Implementação:* O ESP32 foi estruturado para operar em modo **SoftAP**, permitindo a conexão direta de dispositivos para configuração e monitorização.
-
-* **Publicação MQTT:** (Em Progresso)
-    * *Requisito:* Publicação das leituras num broker MQTT remoto.
-    * *Implementação:* A infraestrutura de segurança foi integrada. Já foi validado o funcionamento com certificados (`servercert.pem`, `prvtkey.pem`) para conexão segura (MQTTS). A integração final com a task de sensores para envio dos dados está em fase de conclusão.
-
-* **Interface Web e Dashboard:** (Funcionalidade Extra - Completa)
-    * *Implementação:* Desenvolvimento completo do `webservice`. O ESP32 aloja um servidor HTTPS que serve ficheiros estáticos do cartão SD e disponibiliza uma API REST.
-    * *Visualização:* Inclui um dashboard visual (HTML/CSS/JS) com termómetro e higrómetro animados, atualizados automaticamente via polling, suprindo temporariamente a visualização de dados enquanto o grafismo do TFT é finalizado.
-
-* **Leitura e Enforcing de Configurações:** (Completa)
-    * *Requisito:* Leitura de configurações (Utilizador/Fabricante).
-    * *Implementação:* Implementado sistema de configuração JSON robusto com mecanismo de **Fallback**. O sistema tenta ler a configuração do utilizador (`www/config.json`); em caso de falha ou ausência, carrega automaticamente a predefinição de fabricante (`default_config.json`). Inclui endpoint Web para edição e gravação dos parâmetros.
+This document details the evolution of the firmware development, organized by implementation weeks (newest → oldest), mapping the developed functionalities to the proposed functional requirements.
 
 ---
 
-## Semana 2: Periféricos, Energia e Interface de Hardware (17 Nov - 21 Nov)
+## 🟦 Week 3: Connectivity, Webserver and MQTT (22 Nov – 26 Nov)
 
-**Contribuições:** Rhyan Matos: 50% | André Vasconcelos: 50%
+**Contributions:** Rhyan Matos: 50% | André Vasconcelos: 50%
 
-**Progresso:**
+### 🚀 Progress
 
-* **Controlo de brilho do ecrã TFT:** (Completa)
-    * *Requisito:* Controlo de brilho do ecrã TFT através de potenciómetro.
-    * *Implementação:* O componente `tft` foi criado para ler o valor do potenciómetro via ADC (OneShot) e ajustar o *Duty Cycle* do PWM do backlight. Foi incluída lógica de suavização e um limite mínimo de 2% para evitar cintilação.
+### **✔ Wi-Fi Connectivity (SoftAP) – Complete**
+- **Requirement:** Wi-Fi connectivity and data publication.  
+- **Implementation:** The ESP32 operates in **SoftAP mode**, allowing direct device connection for configuration and monitoring.
 
-* **Visualização de dados no ecrã TFT:** (Parcial)
-    * *Requisito:* Visualização de dados no ecrã TFT.
-    * *Estado:* O controlo de hardware (Backlight) está funcional. A biblioteca gráfica para escrita de caracteres/dados no LCD ainda está pendente de integração no `main`.
+### **🔄 MQTT Publishing – In Progress**
+- **Requirement:** Publish sensor readings to a remote MQTT broker.  
+- **Implementation:** Secure connection (MQTTS) validated using certificates (`servercert.pem`, `prvtkey.pem`). Integration with the sensor task is being finalized.
 
-* **Indicação de estado através do LED RGB:** (Completa)
-    * *Requisito:* Indicação de estado [normal:verde | erro:vermelho | transmissão:amarelo].
-    * *Implementação:* O componente LED foi aprimorado para suportar tarefas de *blink* não bloqueantes. Foi integrado com o `sdservice` para piscar a amarelo durante operações de escrita no cartão e vermelho em falhas críticas.
-  
----
+### **🖥 Web Interface & Dashboard – Extra Feature (Complete)**
+- Fully functioning HTTPS webserver serving static files from the **SD card**, including:  
+  - **HTML**  
+  - **CSS**  
+  - **JavaScript**  
+- REST API available for configuration interaction.  
+- Dashboard with animated thermometer and hygrometer, updated via polling.  
+- Reading all web assets from the SD ensures modularity and allows updates without reflashing the firmware.
 
-## Semana 1: Drivers, Sensores e Sistema de Ficheiros (08 Nov - 14 Nov)
-
-**Contribuições:** Rhyan Matos: 50% | André Vasconcelos: 50%
-
-**Progresso:**
-
-* **Leitura de Sensores - DHT20:** (Completa)
-    * *Requisito:* Leitura da temperatura e humidade com período configurável.
-    * *Implementação:* Desenvolvimento do driver I2C para o sensor, incluindo verificação de integridade CRC8. Foi criada uma estrutura de dados global thread-safe para partilha das leituras.
-
-* **Registo do log de eventos (MicroSD):** (Completa)
-    * *Requisito:* Registo auditável em ficheiro no cartão microSD.
-    * *Implementação:* Desenvolvimento do `sdservice` e `sdcard`. Foi implementada uma arquitetura baseada em Filas (Queues) e Mutexes para permitir o logging assíncrono (`sd_log_line_async`), garantindo que a latência do cartão SD não bloqueie o sistema.
-
-* **Leitura de Configurações JSON:** (Completa)
-    * *Requisito:* Leitura de ficheiro(s) JSON.
-    * *Implementação:* Integração da biblioteca `cJSON` para parsing. O sistema lê o ficheiro `config.json` no arranque para definir dinamicamente o período de amostragem.
+### **🛠 Configuration Reading & Enforcement – Complete**
+- JSON configuration system with **User → Factory fallback**.  
+- Editable via web endpoint.  
+- Automatic switch to `default_config.json` if `config.json` is missing or invalid.
 
 ---
 
-## Semana 0: Configuração Inicial (31 Out - 07 Nov)
+## 🟩 Week 2: Peripherals, Power & Hardware Interface (17 Nov – 21 Nov)
 
-**Contribuições:** Rhyan Matos: 50% | André Vasconcelos: 50%
+**Contributions:** Rhyan Matos: 50% | André Vasconcelos: 50%
 
-**Progresso:**
+### **💡 TFT Brightness Control – Complete**
+- ADC read (OneShot) from potentiometer → PWM adjustment.
+- Includes smoothing and 2% brightness floor to prevent flicker.
 
-* **Estrutura do Projeto:** (Completa) Inicialização do repositório Git, configuração do ambiente de desenvolvimento ESP-IDF (`CMakeLists.txt`, `sdkconfig`) e definição da estrutura de componentes e pastas (`components`, `main`, `documents`).
-* **Documentação:** (Em andamento) Criação do README inicial e inclusão de datasheets de referência.
+### **📊 TFT Data Visualization – Partial**
+- Backlight hardware fully implemented.
+- Graphics library integration still pending in `main`.
 
----
-
-## Resumo do Estado dos Requisitos
-
-| Requisito Funcional | Estado | Notas |
-| :--- | :---: | :--- |
-| Leitura Temp/Humidade (Configurável) | ✅ Completo | DHT20 + Configuração JSON dinâmica. |
-| Visualização no Ecrã TFT | ⚠️ Parcial | Backlight/Potenciómetro OK. Grafismo pendente. |
-| Indicação LED RGB | ⚠️ Parcial | Falta Integrar com tarefas (escrita SD/erros). |
-| Log de Eventos (MicroSD) | ✅ Completo | Logs assíncronos e auditáveis. |
-| Controlo Brilho TFT | ✅ Completo | ADC -> PWM funcional. |
-| Configurações JSON (User/Factory) | ✅ Completo | Leitura, Fallback e Escrita via Web. |
-| Conectividade Wi-Fi | ✅ Completo | Modo SoftAP operacional. |
-| Publicação MQTT | 🔄 Em Progresso | Suporte a certificados (SSL) funcional; integração em curso. |
+### **🌈 RGB LED Status Indicator – Complete**
+- Non-blocking LED blinking tasks.  
+- Integrated with `sdservice` for:
+  - Yellow blink → write operations  
+  - Red blink → critical failures  
 
 ---
 
-## Next Steps
-* Validate and stabilize MQTT communication (QoS and reconnection tests).
-* Integrate graphical library for TFT data visualization.
+## 🟨 Week 1: Drivers, Sensors & File System (08 Nov – 14 Nov)
 
-## TODO
+**Contributions:** Rhyan Matos: 50% | André Vasconcelos: 50%
 
-### 💡 LED Module Improvements
-* [ ] Implement `reset_led_color()` function within the LED control module.
-* [ ] Move the `init_led()` call/logic into the `sdservice` module, as it will be responsible for LED administration.
-* [ ] Add the option to insert constants like YELLOW_RGB, GREEN_RGB... (maybe create a function called *_constant(rgb color, [frequency]))
+### **🌡 DHT20 Sensor Reading – Complete**
+- I2C driver with CRC8 validation.  
+- Thread-safe global structure for sharing readings.
 
-### ⚙️ Module Initialization and Task Management
-* [x] Modify `dht20_init()` to initialize and start the `sensor_task` directly within the DHT20 module.
-* [x] Extract the configuration logic/task initialization into a dedicated external module.
+### **💾 Event Logging (MicroSD) – Complete**
+- `sdservice` using Queues + Mutexes.  
+- Asynchronous logging via `sd_log_line_async`.  
+- Ensures SD latency doesn't block system tasks.
 
-### 📝 Documentation and Code Cleanup
-* [ ] Organize and enhance comments across all implemented modules, ensuring clarity and consistency.
-* [ ] Translate all module comments and documentation strings to English.
+### **📄 JSON Configuration Reading – Complete**
+- Uses `cJSON` for parsing.
+- Reads `config.json` on boot to define sampling period dynamically.
 
-## 📅 Weekly progress
+---
 
-| Week | Rhyan Matos | Andre Vasconcelos |
-| :---: | :---: | :---: |
-| **Week 0** | 50% | 50% |
-| **Week 1** | 50% | 50% |
-| **Week 2** | 50% | 50% |
-| **Week 3** | 50% | 50% |
-| **Week 4** | 0% | 0% |
+## 🟥 Week 0: Initial Setup (31 Oct – 07 Nov)
+
+**Contributions:** Rhyan Matos: 50% | André Vasconcelos: 50%
+
+### **📁 Project Structure – Complete**
+- ESP-IDF environment setup  
+- `CMakeLists.txt`, `sdkconfig`, component folder structure  
+
+### **📝 Documentation – Ongoing**
+- Initial README drafted  
+- Datasheets added  
+
+---
+
+# 📌 Functional Requirements Summary
+
+| Functional Requirement | Status | Notes |
+|------------------------|:------:|-------|
+| Temperature/Humidity Reading (Configurable) | ✅ | Fully implemented (DHT20 + dynamic JSON config). |
+| TFT Screen Data Visualization | ⚠️ | Backlight OK; graphics pending. |
+| RGB LED Status Indication | ⚠️ | LED logic complete; final task integration pending. |
+| Event Logging (MicroSD) | ✅ | Asynchronous, audit-safe logging. |
+| TFT Brightness Control | ✅ | ADC → PWM fully functional. |
+| JSON Configurations (User/Factory) | ✅ | Read, fallback, web editing all working. |
+| Wi-Fi Connectivity | ✅ | SoftAP operational. |
+| MQTT Publishing | 🔄 | SSL certificates OK; final integration in progress. |
+| Power Consumption Strategy | ⚠️ | Planned (see below). |
+| **Serve Web Files (HTML/CSS/JS) from SD Card** | ✅ | Fully supported by the webserver. |
+
+---
+
+# 🔋 Power Consumption Reduction Strategy *(Planned)*
+
+To meet the functional requirement for energy efficiency, the system will implement:
+
+- ESP32 **Light-Sleep mode** between sampling intervals.  
+- **Modem-sleep** to reduce Wi-Fi radio power usage.  
+- Dynamic frequency scaling.  
+- Backlight timeout / dimming based on activity.  
+- Peripheral shutdown (ADC, I2C) when inactive.
+
+This will be implemented once core features are stable.
+
+---
+
+# 🚧 Next Steps
+- Finalize MQTT integration and ensure reconnection stability.  
+- Integrate graphical library for TFT data rendering.  
+- Begin implementing the **Power Saving Strategy**.  
+
+---
+
+# 📌 TODO
+
+## 💡 LED Module Improvements
+- [ ] Create `reset_led_color()`  
+- [ ] Move LED initialization to `sdservice`  
+- [ ] Add constants such as `YELLOW_RGB`, `GREEN_RGB`, etc.  
+
+## ⚙️ Module Initialization & Task Management
+- [x] Modify `dht20_init()` to start `sensor_task` directly  
+- [x] Extract configuration logic into separate module  
+
+## 📝 Documentation & Cleanup
+- [ ] Improve comments across modules  
+- [ ] Translate all comments and docs into English  
+
+---
+
+# 📅 Weekly Contribution Chart
+
+| Week | Rhyan Matos | André Vasconcelos |
+|------|:-----------:|:----------------:|
+| Week 0 | 50% | 50% |
+| Week 1 | 50% | 50% |
+| Week 2 | 50% | 50% |
+| Week 3 | 50% | 50% |
+| Week 4 | 0% | 0% |
+
+---
