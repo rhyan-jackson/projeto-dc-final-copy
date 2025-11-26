@@ -16,7 +16,9 @@ Engineer buddies:
 ## Progress Achieved
 
 Semana: 3
-​Contribuições: 118827: 50 % | 120495: 50 %
+
+​Contribuições: 118827: 50% | 120495: 50%
+
 ​Progresso:
 
 *​Conectividade Wi-Fi:* (concluída) Na semana anterior, a conectividade era apenas experimental. Nesta semana, o componente wifi foi estruturado para operar em modo SoftAP, permitindo a conexão direta de clientes para configuração e monitorização.
