@@ -22,7 +22,7 @@ In the previous week, connectivity was merely experimental. This week, the `wifi
 The dedicated *FreeRTOS Task* for interacting with the DHT20 sensor was finalized. A protected shared data structure (`global_data`) was implemented, ensuring that sensor readings do not block the main flow and that data is securely available for other services (such as the Web server).
 
 ### 3. Web Interface and Dashboard (Completed)
-Full development of the `webservice` component. The ESP32-C6 now hosts an HTTP server capable of:
+Full development of the `webservice` component. The ESP32-C6 now hosts an HTTPS server capable of:
 * **Serving Static Files:** Direct reading of HTML, CSS, and JS from the SD card.
 * **REST API:** Implementation of endpoints (`/api/system` and `/save`) for real-time data reading (JSON) and configuration saving.
 * **Frontend:** Creation of a visual dashboard (thermometer, humidity gauge, and system charts) with automatic updates via AJAX.
