@@ -131,25 +131,6 @@ This will be implemented once core features are stable.
 - Integrate graphical library for TFT data rendering.  
 - Begin implementing the **Power Saving Strategy**.  
 
----
-
-# 📌 TODO
-
-## 💡 LED Module Improvements
-- [ ] Create `reset_led_color()`  
-- [ ] Move LED initialization to `sdservice`  
-- [ ] Add constants such as `YELLOW_RGB`, `GREEN_RGB`, etc.  
-
-## ⚙️ Module Initialization & Task Management
-- [x] Modify `dht20_init()` to start `sensor_task` directly  
-- [x] Extract configuration logic into separate module  
-
-## 📝 Documentation & Cleanup
-- [ ] Improve comments across modules  
-- [ ] Translate all comments and docs into English  
-
----
-
 # 📅 Weekly Contribution Chart
 
 | Week | Rhyan Matos | André Vasconcelos |
