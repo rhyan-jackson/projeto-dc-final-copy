@@ -180,7 +180,7 @@ void app_main(void)
     ESP_ERROR_CHECK(dht20_init());
     
 
-    ESP_LOGI(TAG, "Loop principal iniciado. Acesse http://192.168.4.1");
+    ESP_LOGI(TAG, "Loop principal iniciado. Acesse https://192.168.4.1");
 
     // Loop infinito da Main (pode ser usado para lógica extra ou Watchdog)
     while (1) {
