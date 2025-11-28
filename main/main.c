@@ -17,10 +17,13 @@
 #include "led.h"
 #include "dht20.h"
 #include "tft.h"
+<<<<<<< HEAD
 #include "mqtt_app.h"
+=======
+#include "logger.h"
+>>>>>>> master
 
 // --- Definições de Caminhos ---
-#define LOG_PATH            "/sdcard/app.log"
 #define USER_CONFIG_PATH    "/sdcard/www/config.json"
 #define DEFAULT_CONFIG_PATH "/sdcard/default_config.json"
 
@@ -29,18 +32,20 @@ volatile global_data_t global_data;
 volatile TaskHandle_t main_task_handle = NULL;
 volatile TaskHandle_t config_task_handle = NULL;
 
-static const char *TAG = "MAIN";
-static const char *TAG_CONFIG = "CONFIG";
+static const char *TAG = "main";
+static const char *TAG_CONFIG = "config";
 
 /* ==========================================================================
    TASK: Configuração (Vigilante)
-   Lê continuamente o arquivo de configuração e atualiza as variáveis globais
+   Lê o arquivo de configuração quando necessário ou periodicamente e atualiza as variáveis globais
    ========================================================================== */
 static void config_task(void *pvParameters)
 {
     (void) pvParameters;
     
-    char json_buf[2048];
+    char *json_buf = NULL;
+    const size_t JSON_BUF_SIZE = 2048;
+
     cJSON *root = NULL;
     const char *source_path = NULL;
     sd_status_t st;
@@ -53,15 +58,23 @@ static void config_task(void *pvParameters)
     while (1) {
         ulTaskNotifyTake(pdTRUE, wait_time);
 
+        json_buf = (char *)malloc(JSON_BUF_SIZE);
+
+        if (json_buf == NULL) {
+            ESP_LOGE(TAG_CONFIG, "FALHA: Sem memoria RAM livre para ler config!");
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            continue;
+        }
+
         // 1. Lógica de Fallback (Tenta User -> Falha -> Tenta Default)
         source_path = USER_CONFIG_PATH;
-        st = sd_read_json_sync(source_path, json_buf, sizeof(json_buf), pdMS_TO_TICKS(2000), &root);
+        st = sd_read_json_sync(source_path, json_buf, JSON_BUF_SIZE, pdMS_TO_TICKS(2000), &root);
 
         if (st != SD_STATUS_OK || root == NULL) {
             ESP_LOGW(TAG_CONFIG, "Config usuario falhou (%s). Tentando DEFAULT.", sd_status_str(st));
             
             source_path = DEFAULT_CONFIG_PATH;
-            st = sd_read_json_sync(source_path, json_buf, sizeof(json_buf), pdMS_TO_TICKS(2000), &root);
+            st = sd_read_json_sync(source_path, json_buf, JSON_BUF_SIZE, pdMS_TO_TICKS(2000), &root);
         }
 
         // 2. Processamento do JSON
@@ -101,6 +114,9 @@ static void config_task(void *pvParameters)
             wait_time = pdMS_TO_TICKS(5000);
         }
 
+        free(json_buf);
+        json_buf = NULL;
+
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
     vTaskDelete(NULL);
@@ -139,7 +155,6 @@ void app_main(void)
         vTaskDelay(pdMS_TO_TICKS(5000));
         esp_restart(); // Sem SD, o projeto não serve para nada. Reboot.
     }
-    sd_log_line_async(LOG_PATH, "BOOT: Sistema Iniciado");
 
     // ------------------------------------------------------------
     // NÍVEL 2: Conectividade e Interface - Crítico
@@ -187,9 +202,10 @@ void app_main(void)
     }
     
     ESP_ERROR_CHECK(dht20_init());
-    
 
-    ESP_LOGI(TAG, "Loop principal iniciado. Acesse http://192.168.4.1");
+    ESP_ERROR_CHECK(init_sensor_logger());
+
+    ESP_LOGI(TAG, "Loop principal iniciado. Acesse https://192.168.4.1");
 
     // Loop infinito da Main (pode ser usado para lógica extra ou Watchdog)
     while (1) {

@@ -1,7 +1,7 @@
 #include "webservice.h"
 #include "sdservice.h"
 #include "esp_log.h"
-#include "esp_http_server.h"
+#include "esp_https_server.h"
 #include <sys/param.h>
 #include <stdlib.h>
 #include "sdkconfig.h"
@@ -21,7 +21,12 @@ static const char *TAG = "webserver";
 #define CONFIG_WEB_SERVER_MAX_UPLOAD_SIZE 4096
 #endif
 
-#define SCRATCH_BUFSIZE  2048 
+#define SCRATCH_BUFSIZE  2048
+
+extern const unsigned char cacert_pem_start[] asm("_binary_cacert_pem_start");
+extern const unsigned char cacert_pem_end[]   asm("_binary_cacert_pem_end");
+extern const unsigned char prvtkey_pem_start[] asm("_binary_prvtkey_pem_start");
+extern const unsigned char prvtkey_pem_end[]   asm("_binary_prvtkey_pem_end");
 
 extern volatile global_data_t global_data;
 extern volatile TaskHandle_t config_task_handle;
@@ -198,13 +203,29 @@ static esp_err_t data_post_handler(httpd_req_t *req)
 
 httpd_handle_t start_webserver(void)
 {
-    httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.stack_size = CONFIG_WEB_SERVER_STACK_SIZE; 
-    config.uri_match_fn = httpd_uri_match_wildcard; 
-
     httpd_handle_t server = NULL;
+    ESP_LOGI(TAG, "Iniciando Servidor HTTPS (Embedded Certs)...");
 
-    if (httpd_start(&server, &config) == ESP_OK) {
+    // Configuration HTTPS
+    httpd_ssl_config_t config = HTTPD_SSL_CONFIG_DEFAULT();
+
+    ESP_LOGI(TAG, "Debug Certs:");
+    ESP_LOGI(TAG, "CACERT Start Address: %p", cacert_pem_start);
+    ESP_LOGI(TAG, "CACERT Size: %d", cacert_pem_end - cacert_pem_start);
+    ESP_LOGI(TAG, "KEY Start Address: %p", prvtkey_pem_start);
+
+    // Point to the memory address of the embed certificates
+    config.servercert = cacert_pem_start;
+    config.servercert_len = cacert_pem_end - cacert_pem_start;
+
+    config.prvtkey_pem = prvtkey_pem_start;
+    config.prvtkey_len = prvtkey_pem_end - prvtkey_pem_start;
+
+    config.httpd.stack_size = CONFIG_WEB_SERVER_STACK_SIZE; 
+    config.httpd.uri_match_fn = httpd_uri_match_wildcard; 
+
+
+    if (httpd_ssl_start(&server, &config) == ESP_OK) {
         // 1. Rota API Sistema (Prioridade)
         httpd_uri_t system_uri = {
             .uri       = "/api/system",
@@ -232,8 +253,11 @@ httpd_handle_t start_webserver(void)
         };
         httpd_register_uri_handler(server, &get_uri);
 
+        ESP_LOGI(TAG, "HTTPS Server iniciado com sucesso!");
         return server;
     }
+
+    ESP_LOGE(TAG, "Falha ao iniciar HTTPS Server!");
     return NULL;
 }
 
