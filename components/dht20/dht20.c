@@ -6,6 +6,7 @@
 #include "freertos/task.h"
 #include "driver/i2c_master.h"
 #include "shared.h"
+#include "logger.h"
 
 #define DHT20_ADDR 0x38
 #define TAG "dht20"
@@ -15,7 +16,6 @@
 #define DHT20_MEASURE_DELAY_MS 80
 #define DHT20_READ_LEN 7
 #define I2C_TIMEOUT_TICKS (1000 / portTICK_PERIOD_MS)
-
 
 #define I2C_MASTER_SCL_IO   CONFIG_DHT20_I2C_SCL_GPIO
 #define I2C_MASTER_SDA_IO   CONFIG_DHT20_I2C_SDA_GPIO
@@ -46,6 +46,8 @@ static void sensor_task(void *pvParameters)
             ESP_LOGE(TAG, "Falha de leitura (err=%d)", err);
             snprintf((char*)global_data.status_msg, sizeof(global_data.status_msg), "Erro Sensor");
         }
+
+        sensor_logger_notify_event();
 
         vTaskDelay(pdMS_TO_TICKS(global_data.sensor_period_s * 1000));
     }
