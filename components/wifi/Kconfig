@@ -1,3 +1,5 @@
+# components/wifi/Kconfig
+
 menu "Wi-fi SoftAP Configuration"
 
     config ESP_WIFI_SSID

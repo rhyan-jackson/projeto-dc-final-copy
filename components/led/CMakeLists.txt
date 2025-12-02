@@ -1,4 +1,4 @@
-# components/dht20/CMakeLists.txt
+# components/led/CMakeLists.txt
 
 idf_component_register(
     SRCS "led.c"
