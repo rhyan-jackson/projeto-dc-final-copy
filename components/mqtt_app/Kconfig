@@ -4,7 +4,7 @@ menu "Configuração do Broker"
 
 config BROKER_URI
     string "URI Broker"
-    default "mqtts://192.168.4.4:8883"
+    default "mqtts://192.168.4.3:8883"
     help
         Define o endereço do servidor MQTT (Broker) ao qual o ESP32 se deve conectar.
         

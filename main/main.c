@@ -17,11 +17,8 @@
 #include "led.h"
 #include "dht20.h"
 #include "tft.h"
-<<<<<<< HEAD
 #include "mqtt_app.h"
-=======
 #include "logger.h"
->>>>>>> master
 
 // --- Definições de Caminhos ---
 #define USER_CONFIG_PATH    "/sdcard/www/config.json"
