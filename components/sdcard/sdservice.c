@@ -70,6 +70,8 @@ static TaskHandle_t s_sdtask_handle = NULL;
 static SemaphoreHandle_t s_sd_mutex = NULL;
 static volatile sd_svc_state_t s_state = SD_SVC_STATE_INIT;
 
+static volatile uint32_t s_drop_count = 0;
+
 /* =========================================================
  * Helpers
  * ========================================================= */
@@ -288,7 +290,24 @@ esp_err_t sd_log_line_async(const char* path, const char* line) {
         xQueueSend(s_sd_queue, &req, pdMS_TO_TICKS(SD_LOG_ENQUEUE_BLOCK_MS));
 #endif
 
-    return (sent == pdTRUE) ? ESP_OK : ESP_ERR_TIMEOUT;
+    // --- LOGICA DE DETEÇÃO DE PERDA ---
+    if (sent != pdTRUE) {
+        s_drop_count++;
+
+        // Loga apenas na 1ª vez, e depois a cada 10 perdas para não inundar o
+        // terminal
+        if (s_drop_count == 1 || s_drop_count % 10 == 0) {
+            ESP_LOGW(TAG,
+                     "QUEUE CHEIA! Dados descartados. Total perdidos: %lu "
+                     "(Path: %s)",
+                     (unsigned long)s_drop_count,
+                     path);
+        }
+
+        return ESP_ERR_TIMEOUT;
+    }
+
+    return ESP_OK;
 }
 
 sd_status_t sd_write_file_sync(const char* path,

@@ -1,7 +1,6 @@
 {
-    "wifi_ssid": "RedePadrao",
-    "wifi_pass": "12345678",
-    "nome_dispositivo": "ESP32-C6-Default",
-    "sensor_period_s": "60",
-    "debug_mode": "1"
+    "wifi_ssid": "",
+    "wifi_pass": "",
+    "nome_dispositivo": "ESP32-Vigilante",
+    "sensor_period_s": 60
 }

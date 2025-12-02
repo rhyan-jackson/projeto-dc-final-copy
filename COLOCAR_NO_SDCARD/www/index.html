@@ -8,7 +8,6 @@
 </head>
 <body>
     <div class="dashboard">
-        <!-- Header -->
         <div class="header">
             <div class="logo">ESP32 Dashboard</div>
             <div class="header-stats">
@@ -16,26 +15,22 @@
                     <span>⏱️</span> <span id="uptime-display">--</span> min.
                 </div>
                 <div class="stat-chip">
-                    <span>💾</span> <span id="memory-display">--</span> KB
+                    <span>💾</span> <span id="memory-display">--</span> %
                 </div>
             </div>
         </div>
 
-        <!-- Main Grid -->
         <div class="main-grid">
-            <!-- Left Column - Sensors -->
             <div>
                 <div class="card">
                     <div class="card-title">Monitoramento Ambiental</div>
                     <div class="sensors-grid">
-                        <!-- Temperature Card -->
                         <div class="sensor-card temp-card glow">
                             <div class="sensor-icon">🌡️</div>
                             <div class="sensor-value" id="temp-value">--°</div>
                             <div class="sensor-label">Temperatura</div>
                         </div>
 
-                        <!-- Humidity Card -->
                         <div class="sensor-card humidity-card glow">
                             <div class="sensor-icon">💧</div>
                             <div class="sensor-value" id="humidity-value">--%</div>
@@ -45,7 +40,6 @@
                 </div>
             </div>
 
-            <!-- Right Column - System Info -->
             <div class="info-cards">
                 <div class="card">
                     <div class="card-title">Informação do Sistema</div>
@@ -63,30 +57,46 @@
             </div>
         </div>
 
-        <!-- Status Bar -->
         <div class="status-bar">
             <div class="status-indicator"></div>
             <div class="status-text" id="status-message">A aguardar dados...</div>
         </div>
 
-        <!-- Configuration Section -->
         <div class="config-section">
             <div class="config-header">
-                <h2 class="config-title">Configurações</h2>
+                <h2 class="config-title">Configurações de Rede</h2>
             </div>
 
             <div id="config-form" class="form-grid">
+                
                 <div class="form-group">
-                    <label class="form-label">A carregar...</label>
+                    <label class="form-label" for="wifi_ssid">Nome da Rede (SSID)</label>
+                    <input class="form-input" type="text" id="wifi_ssid" maxlength="32" placeholder="Nome da rede...">
                 </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="wifi_pass">Senha Wi-Fi</label>
+                    <input class="form-input" type="password" id="wifi_pass" maxlength="64" placeholder="••••••••">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="nome_dispositivo">Nome do Dispositivo</label>
+                    <input class="form-input" type="text" id="nome_dispositivo" maxlength="20">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="sensor_period_s">Intervalo Leitura (seg)</label>
+                    <input class="form-input" type="number" id="sensor_period_s" min="1" max="3600">
+                </div>
+
             </div>
 
             <div class="button-group">
                 <button class="btn btn-primary" id="btn-save" onclick="saveConfig()">
-                    💾 Gravar Alterações
+                    💾 Gravar e Reiniciar
                 </button>
                 <button class="btn btn-secondary" id="btn-reset" onclick="resetConfig()">
-                    🔄 Repor Alterações
+                    🔄 Recarregar
                 </button>
             </div>
 

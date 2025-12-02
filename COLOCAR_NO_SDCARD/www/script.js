@@ -1,162 +1,148 @@
 const API_CONFIG = 'config.json';
-const API_SYSTEM = '/api/system'; 
-const SAVE_URL   = '/save';
+const API_SYSTEM = '/api/system';
+const SAVE_URL = '/save';
 
-window.onload = async () => {
-    // 1. Carrega as configurações
-    await carregarConfig();
-    
-    // 2. Inicia loop (2 segundos)
-    setInterval(atualizarSistema, 2000); 
-    atualizarSistema(); 
+// Mapeamento: Chave JSON <-> ID HTML
+const FIELD_MAP = {
+    'wifi_ssid': 'wifi_ssid',
+    'wifi_pass': 'wifi_pass',
+    'nome_dispositivo': 'nome_dispositivo',
+    'sensor_period_s': 'sensor_period_s'
 };
 
-// --- POLLING DE DADOS ---
+window.onload = async () => {
+    // 1. Carrega inputs
+    await carregarConfig();
+
+    // 2. Inicia loop de sensores (2 segundos)
+    setInterval(atualizarSistema, 2000);
+    atualizarSistema();
+};
+
+// --- POLLING DE DADOS (Mantido do original) ---
 async function atualizarSistema() {
     try {
         const response = await fetch(API_SYSTEM);
         if (!response.ok) return;
-        
+
         const data = await response.json();
-        
-        // --- Atualiza Header e Info Cards (IDs novos) ---
-        // Uptime (aparece em 2 lugares no HTML novo)
-        if(data.uptime !== undefined) {
-            const uptime_minutes = (data.uptime / 60).toFixed(1)
+
+        // Header Stats
+        if (data.uptime !== undefined) {
+            const uptime_minutes = (data.uptime / 60).toFixed(1);
             updateText('uptime-display', uptime_minutes);
             updateText('sys-uptime', uptime_minutes + ' min.');
         }
 
-        // Memória (Header e Card)
-        if(data.used_heap && data.total_heap) {
+        if (data.used_heap && data.total_heap) {
             const usedKB = (data.used_heap / 1024).toFixed(1);
             const totalKB = (data.total_heap / 1024).toFixed(1);
             const totalPercentageKB = (usedKB / totalKB * 100).toFixed(1);
-            
-            updateText('memory-display', totalPercentageKB + ' %'); // No header
+
+            updateText('memory-display', totalPercentageKB); // Apenas numero
             updateText('sys-ram-info', `${usedKB}/${totalKB} KB (${totalPercentageKB} %)`);
         }
 
-        // --- SENSORES (IDs novos) ---
-        // Temperatura
-        if(data.temperatura !== undefined) {
-            updateText('temp-value', data.temperatura.toFixed(1) + '°');
-        }
+        // Sensores
+        if (data.temperatura !== undefined) updateText('temp-value', data.temperatura.toFixed(1) + '°');
+        if (data.humidade !== undefined) updateText('humidity-value', data.humidade.toFixed(0) + '%');
+        if (data.status_msg) updateText('status-message', data.status_msg);
 
-        // Humidade
-        if(data.humidade !== undefined) {
-            updateText('humidity-value', data.humidade.toFixed(0) + '%');
-        }
-        
-        // Status Bar
-        if(data.status_msg) {
-            updateText('status-message', data.status_msg);
-        }
-        
     } catch (e) {
         console.log("Erro polling:", e);
     }
 }
 
-// Função auxiliar segura (só atualiza se o elemento existir)
-function updateText(id, text) {
-    const el = document.getElementById(id);
-    if(el) el.innerText = text;
-}
-
-// --- CONFIGURAÇÃO ---
+// --- GESTÃO DE CONFIGURAÇÃO (Nova lógica robusta) ---
 async function carregarConfig() {
     try {
         const response = await fetch(API_CONFIG);
-        if (!response.ok) throw new Error("Erro ao ler config");
-        const config = await response.json();
-        gerarFormulario(config);
+        // Se falhar (ex: 404), cria objeto vazio para não parar o script
+        const config = response.ok ? await response.json() : {};
+
+        for (const [jsonKey, htmlId] of Object.entries(FIELD_MAP)) {
+            const el = document.getElementById(htmlId);
+            if (el) {
+                // Se undefined, mete string vazia
+                el.value = config[jsonKey] !== undefined ? config[jsonKey] : '';
+            }
+        }
     } catch (error) {
-        const div = document.getElementById('config-form'); // ID novo
-        if(div) div.innerHTML = `<p class="status-message error">Erro config: ${error.message}</p>`;
+        mostrarStatus("Erro ao ler configurações: " + error.message, "error");
     }
 }
 
-function gerarFormulario(json) {
-    const container = document.getElementById('config-form'); // ID novo
-    if(!container) return;
-    container.innerHTML = ''; 
-
-    Object.keys(json).forEach(key => {
-        const div = document.createElement('div');
-        div.className = 'form-group'; // Classe do CSS novo
-        
-        // Formata label (ex: sensor_period_s -> Sensor Period S)
-        const labelText = key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
-        
-        div.innerHTML = `
-            <label class="form-label" for="${key}">${labelText}</label>
-            <input class="form-input" type="text" id="${key}" name="${key}" value="${json[key]}">
-        `;
-        container.appendChild(div);
-    });
-}
-
-// Atenção: O HTML novo chama "saveConfig()", então mudamos o nome da função aqui
 async function saveConfig() {
-    const btn = document.getElementById('btn-save');
-    const statusDiv = document.getElementById('save-status'); // ID novo
-    
-    if(btn) {
-        btn.disabled = true;
-        btn.innerHTML = "💾 A gravar...";
-    }
-    
-    if(statusDiv) {
-        statusDiv.style.display = 'none';
-        statusDiv.className = 'status-message';
-    }
+    alterarEstadoBotao(true);
+    const statusDiv = document.getElementById('save-status');
+    if (statusDiv) statusDiv.style.display = 'none';
 
-    const novoConfig = {};
-    // O seletor muda para buscar inputs dentro do novo ID config-form
-    const inputs = document.querySelectorAll('#config-form input');
-    
-    inputs.forEach(input => {
-        const val = input.value;
-        // Tenta converter para número se possível
-        novoConfig[input.name] = (val !== '' && !isNaN(val)) ? Number(val) : val;
-    });
+    const payload = {};
+
+    // Constrói o JSON baseado APENAS nos campos que conhecemos
+    for (const [jsonKey, htmlId] of Object.entries(FIELD_MAP)) {
+        const el = document.getElementById(htmlId);
+        if (el) {
+            let val = el.value;
+            // Converte números explicitamente
+            if (el.type === 'number') {
+                val = parseInt(val);
+                if (isNaN(val)) val = 0;
+            }
+            payload[jsonKey] = val;
+        }
+    }
 
     try {
         const response = await fetch(SAVE_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(novoConfig)
+            body: JSON.stringify(payload)
         });
 
         if (response.ok) {
-            mostrarStatus("Configuração salva com sucesso!", "success");
-            setTimeout(carregarConfig, 1000); // Recarrega para confirmar
+            mostrarStatus("Guardado! A reiniciar sistema...", "success");
+            // Não recarregamos a config aqui porque o ESP vai reiniciar
         } else {
-            throw new Error("Servidor rejeitou.");
+            throw new Error("Erro do servidor.");
         }
     } catch (error) {
-        mostrarStatus("Falha ao salvar: " + error.message, "error");
-    } finally {
-        if(btn) {
-            btn.disabled = false;
-            btn.innerHTML = "💾 Gravar Alterações";
-        }
+        mostrarStatus("Falha ao gravar: " + error.message, "error");
+        alterarEstadoBotao(false); // Liberta botão se falhou
+    }
+}
+
+// --- UTILITÁRIOS ---
+function updateText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.innerText = text;
+}
+
+function alterarEstadoBotao(bloquear) {
+    const btn = document.getElementById('btn-save');
+    if (!btn) return;
+
+    if (bloquear) {
+        btn.disabled = true;
+        btn.dataset.textoOriginal = btn.innerText;
+        btn.innerText = "⏳ A gravar...";
+    } else {
+        btn.disabled = false;
+        btn.innerText = btn.dataset.textoOriginal || "💾 Gravar e Reiniciar";
     }
 }
 
 function mostrarStatus(msg, type) {
     const statusDiv = document.getElementById('save-status');
-    if(statusDiv) {
+    if (statusDiv) {
         statusDiv.innerText = msg;
         statusDiv.className = `status-message ${type}`;
         statusDiv.style.display = 'block';
     }
 }
 
-// Função Reset (está no HTML mas não tinha lógica)
 function resetConfig() {
-    if(confirm("Deseja recarregar as configurações atuais do cartão?")) {
+    if (confirm("Descartar alterações não gravadas?")) {
         carregarConfig();
     }
 }

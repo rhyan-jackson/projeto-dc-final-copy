@@ -1,0 +1,6 @@
+{
+    "wifi_ssid": "MinhaCasa_2G",
+    "wifi_pass": "senha12345",
+    "nome_dispositivo": "Monitor_Sala",
+    "sensor_period_s": 300
+}
