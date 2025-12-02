@@ -1,3 +1,5 @@
+# components/webservice/Kconfig
+
 menu "Web Server Configuration"
 
     config WEB_SERVER_STACK_SIZE

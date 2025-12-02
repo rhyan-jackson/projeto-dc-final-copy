@@ -9,6 +9,7 @@
 #include "logger.h"
 #include "shared.h"
 #include "sdservice.h"
+#include "mqtt_service.h" // NOVO: Incluir o serviço MQTT
 
 static const char *TAG = "logger";
 #define SENSOR_LOG_PATH "/sdcard/sensor.log"
@@ -21,16 +22,20 @@ static void sensor_logger_task(void *pvParameters) {
     
     global_data_t local_snapshot;
 
-    ESP_LOGI(TAG, "Task de Logger iniciada. Gravando em %s", SENSOR_LOG_PATH);
+    ESP_LOGI(TAG, "Task de Logger iniciada. Gravando em %s e enfileirando para MQTT.", SENSOR_LOG_PATH);
     sd_log_line_async(SENSOR_LOG_PATH, "Timestamp_ms,Temp_C,Hum_%,Period_s");
 
     while(1) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
+        // Captura os dados globais atuais
         memcpy(&local_snapshot, (void*)&global_data, sizeof(global_data_t));
         int64_t time_ms = esp_timer_get_time() / 1000;
 
-        // Formato: Timestamp, Temperatura, Umidade, Período
+        // =================================================================
+        // 1. Enfileirar para SD Card (mantido)
+        // =================================================================
+        // Formato SD: Timestamp, Temperatura, Umidade, Período
         int len = snprintf(log_buffer, sizeof(log_buffer), "%lld,%.2f,%.2f,%d",
                            time_ms,
                            local_snapshot.temperature,
@@ -45,6 +50,18 @@ static void sensor_logger_task(void *pvParameters) {
                 ESP_LOGW(TAG, "Falha ao enfileirar log no SD: %s", esp_err_to_name(err));
             }
         }
+        
+        // =================================================================
+        // 2. Enfileirar para MQTT Service (NOVO)
+        // =================================================================
+        // Envia os dados atuais de temperatura e umidade para o serviço MQTT de forma assíncrona
+        esp_err_t err_mqtt = mqtt_log_sensor_data_async(local_snapshot.temperature, local_snapshot.humidity);
+
+        if (err_mqtt != ESP_OK) {
+            ESP_LOGW(TAG, "Falha ao enfileirar dados MQTT: %s (fila cheia?)", esp_err_to_name(err_mqtt));
+        }
+        // Os dados de status (ex: "Erro Sensor") são obtidos pelo mqtt_service usando global_data.status_msg
+
     }
 }
 

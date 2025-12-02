@@ -1,3 +1,5 @@
+# components/led/Kconfig
+
 menu "Configuração do LED"
 
 config BLINK_GPIO
