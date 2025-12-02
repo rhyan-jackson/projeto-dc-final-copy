@@ -2,295 +2,255 @@
 #include <string.h>
 
 #include "esp_log.h"
+#include "esp_netif.h"
 #include "esp_sleep.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
 
-// Componentes do Projeto
+// Project Components
 #include "cJSON.h"
 #include "sdservice.h"
 #include "shared.h"
 #include "webservice.h"
 #include "wifi.h"
 
-// Periféricos (Assumindo que tens os headers)
+// Peripherals
 #include "dht20.h"
 #include "led.h"
 #include "logger.h"
 #include "mqtt_app.h"
 #include "tft.h"
 
-// --- Definições de Caminhos ---
 #define USER_CONFIG_PATH "/sdcard/www/config.json"
 #define DEFAULT_CONFIG_PATH "/sdcard/default_config.json"
 
-// --- Variáveis Globais (Volatile para acesso seguro entre Tasks) ---
+// Globals
 volatile global_data_t global_data;
-volatile TaskHandle_t main_task_handle = NULL;
 volatile TaskHandle_t config_task_handle = NULL;
 
 static const char* TAG = "main";
 static const char* TAG_CONFIG = "config";
 
 /* ==========================================================================
-   TASK: Configuração (Vigilante Inteligente)
+   CENTRALIZED CONFIGURATION LOGIC
+   Reads JSON, updates Global Data, and optionally extracts Wi-Fi creds.
+
+   Arguments:
+   - ssid_out: Buffer to store SSID (pass NULL if not needed)
+   - pass_out: Buffer to store Password (pass NULL if not needed)
+   ========================================================================== */
+static bool process_config_file(char* ssid_out,
+                                size_t ssid_len,
+                                char* pass_out,
+                                size_t pass_len) {
+    const size_t buf_size = 2048;
+    // Allocate memory on Heap to save Stack space
+    char* json_buf = malloc(buf_size);
+    if (!json_buf) {
+        ESP_LOGE(TAG_CONFIG, "OOM: Failed to allocate config buffer");
+        return false;
+    }
+
+    cJSON* root = NULL;
+    // 1. Try User Config first
+    sd_status_t st = sd_read_json_sync(
+        USER_CONFIG_PATH, json_buf, buf_size, pdMS_TO_TICKS(2000), &root);
+
+    // 2. Fallback to Default (Only if User fails)
+    if (st != SD_STATUS_OK) {
+        ESP_LOGW(TAG_CONFIG, "User config missing/invalid. Using Default.");
+        st = sd_read_json_sync(DEFAULT_CONFIG_PATH,
+                               json_buf,
+                               buf_size,
+                               pdMS_TO_TICKS(2000),
+                               &root);
+    }
+
+    // 3. Final Check
+    if (st != SD_STATUS_OK || root == NULL) {
+        ESP_LOGE(TAG_CONFIG, "No valid config file found.");
+        free(json_buf);
+        if (root) cJSON_Delete(root);
+        return false;
+    }
+
+    // --- PARSE COMMON GLOBALS (Always runs) ---
+    // This updates the shared memory directly
+    cJSON* j_period = cJSON_GetObjectItem(root, "sensor_period_s");
+    if (cJSON_IsNumber(j_period)) {
+        int val = (int)j_period->valuedouble;
+        global_data.sensor_period_s = (val > 0) ? val : 60;
+    }
+
+    // --- PARSE WI-FI (Conditional Logic) ---
+    // Only runs if the caller provided valid buffers (Boot time)
+    if (ssid_out != NULL && pass_out != NULL) {
+        cJSON* j_ssid = cJSON_GetObjectItem(root, "wifi_ssid");
+        cJSON* j_pass = cJSON_GetObjectItem(root, "wifi_pass");
+
+        if (cJSON_IsString(j_ssid) && j_ssid->valuestring != NULL) {
+            strlcpy(ssid_out, j_ssid->valuestring, ssid_len);
+
+            if (cJSON_IsString(j_pass) && j_pass->valuestring != NULL) {
+                strlcpy(pass_out, j_pass->valuestring, pass_len);
+            }
+        }
+    }
+
+    // Cleanup
+    cJSON_Delete(root);
+    free(json_buf);
+
+    // Returns true if file read was successful
+    return true;
+}
+
+/* ==========================================================================
+   TASK: Runtime Configuration
+   Waits for WebServer notification -> Reloads Globals -> Sleeps
    ========================================================================== */
 static void config_task(void* pvParameters) {
     (void)pvParameters;
 
-    char* json_buf = NULL;
-    const size_t JSON_BUF_SIZE = 2048;
-    cJSON* root = NULL;
-    const char* source_path = NULL;
-    sd_status_t st;
-    bool first_read_done = false;
-
-    // Tempo de espera padrão (longo se tudo ok, curto se erro)
-    TickType_t wait_time = 0;
-
-    ESP_LOGI(TAG_CONFIG, "Monitorizacao de config iniciada.");
-
     while (1) {
-        // Bloqueia até notificação (Webserver) ou timeout (Recarregamento
-        // periódico/Retry)
-        ulTaskNotifyTake(pdTRUE, wait_time);
+        // Wait indefinitely for WebServer notification (Save button)
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        ESP_LOGI(TAG_CONFIG, "Reloading configuration (Runtime)...");
 
-        // Aloca buffer
-        json_buf = (char*)malloc(JSON_BUF_SIZE);
-        if (!json_buf) {
-            ESP_LOGE(TAG_CONFIG, "Sem RAM para config.");
-            wait_time = pdMS_TO_TICKS(2000);  // Tenta de novo em 2s
-            continue;
-        }
-
-        // --- TENTATIVA 1: Config do Usuário ---
-        source_path = USER_CONFIG_PATH;
-        st = sd_read_json_sync(
-            source_path, json_buf, JSON_BUF_SIZE, pdMS_TO_TICKS(2000), &root);
-
-        // --- LÓGICA DE DECISÃO ---
-
-        // CASO 1: Cartão Removido (Fail-Fast)
-        if (st == SD_STATUS_ERR_NOT_MOUNTED) {
-            ESP_LOGW(TAG_CONFIG, "SD Card removido. Aguardando insercao...");
-            snprintf((char*)global_data.status_msg,
-                     sizeof(global_data.status_msg),
-                     "NO SD CARD");
-
-            // Limpeza
-            if (root) {
-                cJSON_Delete(root);
-                root = NULL;
-            }
-            free(json_buf);
-
-            // Backoff: Espera 5 segundos antes de verificar de novo
-            // O sdservice recupera sozinho, nós só precisamos checar se já
-            // voltou
-            wait_time = pdMS_TO_TICKS(5000);
-            continue;
-        }
-
-        // CASO 2: Arquivo não existe (Fallback)
-        if (st == SD_STATUS_ERR_FILE_NOT_FOUND) {
-            ESP_LOGW(TAG_CONFIG,
-                     "Config User nao encontrada. Buscando Default...");
-
-            source_path = DEFAULT_CONFIG_PATH;
-            st = sd_read_json_sync(source_path,
-                                   json_buf,
-                                   JSON_BUF_SIZE,
-                                   pdMS_TO_TICKS(2000),
-                                   &root);
-
-            if (st == SD_STATUS_ERR_FILE_NOT_FOUND) {
-                ESP_LOGE(TAG_CONFIG,
-                         "FALHA CRÍTICA: Nem User nem Default config existem!");
-                snprintf((char*)global_data.status_msg,
-                         sizeof(global_data.status_msg),
-                         "NO CONFIG FILE");
-                // Se o arquivo não está lá, não adianta tentar em 1s. Vamos
-                // tentar em 10s.
-                if (root) cJSON_Delete(root);
-                free(json_buf);
-                wait_time = pdMS_TO_TICKS(10000);
-                continue;
-            }
-        }
-
-        // CASO 3: Sucesso (User ou Default carregado)
-        if (st == SD_STATUS_OK && root != NULL) {
-            // -- Processar JSON --
-            cJSON* smp = cJSON_GetObjectItem(root, "sensor_period_s");
-            if (cJSON_IsNumber(smp) && smp->valuedouble > 0) {
-                uint16_t period_s = (uint16_t)smp->valuedouble;
-                if (period_s == 0) period_s = 1;
-                global_data.sensor_period_s = period_s;
-            }
-            // ... (outros parsers) ...
-
+        // CALL SHARED LOGIC: Pass NULL because we don't need SSID/Pass at
+        // runtime We only want to update global_data.sensor_period_s
+        if (process_config_file(NULL, 0, NULL, 0)) {
             ESP_LOGI(TAG_CONFIG,
-                     "Config aplicada: %s",
-                     (strcmp(source_path, USER_CONFIG_PATH) == 0) ? "USER"
-                                                                  : "DEFAULT");
-            snprintf((char*)global_data.status_msg,
-                     sizeof(global_data.status_msg),
-                     "OK: %s",
-                     (strcmp(source_path, USER_CONFIG_PATH) == 0) ? "USER"
-                                                                  : "DEFAULT");
-
-            cJSON_Delete(root);
-
-            // Destrava a Main Task na primeira vez
-            if (!first_read_done && main_task_handle != NULL) {
-                xTaskNotifyGive(main_task_handle);
-                first_read_done = true;
-            }
-
-            // Sucesso absoluto: Dormir por 2 minutos (ou até Webserver
-            // notificar)
-            wait_time = pdMS_TO_TICKS(2 * 60000);
-        } else {
-            // CASO 4: Outros erros (IO Genérico, JSON Inválido, Timeout)
-            ESP_LOGE(TAG_CONFIG,
-                     "Erro ao ler/parsear config: %s",
-                     sd_status_str(st));
-            snprintf((char*)global_data.status_msg,
-                     sizeof(global_data.status_msg),
-                     "ERR: %s",
-                     sd_status_str(st));
-
-            if (root) cJSON_Delete(root);
-            wait_time = pdMS_TO_TICKS(5000);  // Tenta de novo em 5s
+                     "Reload Complete. New Period: %d s",
+                     global_data.sensor_period_s);
         }
-
-        free(json_buf);
     }
 }
 
 /* ==========================================================================
-   MAIN: Orquestração
+   MAIN APPLICATION
    ========================================================================== */
 void app_main(void) {
-    // 1. Inicializar Globais com valores seguros (fail-safe)
-    global_data.sensor_period_s = 60;  // Default seguro
+    // Desativa logs informativos do Wi-Fi, mostrando apenas Avisos e Erros
+    esp_log_level_set("wifi", ESP_LOG_WARN);
+
+    // Desativar logs chatos de handshake TLS e TCP/IP que aparecem no
+    // seu log
+    esp_log_level_set("esp_https_server", ESP_LOG_WARN);
+    esp_log_level_set("esp_netif_lwip", ESP_LOG_WARN);
+
+    // 1. Initialize Globals
+    global_data.sensor_period_s = 60;
     global_data.temperature = 0.0f;
     global_data.humidity = 0.0f;
     snprintf((char*)global_data.status_msg,
              sizeof(global_data.status_msg),
-             "Inicializando...");
+             "Booting...");
 
-    main_task_handle = xTaskGetCurrentTaskHandle();
+    // 2. Foundation Init
+    ESP_ERROR_CHECK(nvs_flash_init());
 
-    // ------------------------------------------------------------
-    // NÍVEL 0: Fundação (NVS) - Crítico
-    // ------------------------------------------------------------
-    esp_err_t ret = nvs_flash_init();
-    if (ret == ESP_ERR_NVS_NO_FREE_PAGES ||
-        ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        ret = nvs_flash_init();
-    }
-    ESP_ERROR_CHECK(ret);  // Aborta se falhar
-
-    // ------------------------------------------------------------
-    // NÍVEL 1: Sistema de Arquivos (SD) - Crítico
-    // ------------------------------------------------------------
-    ESP_LOGI(TAG, "Iniciando SD Service...");
-
-    // 1. Inicia o Serviço (Cria a Task)
+    ESP_LOGI(TAG, "Starting SD Service...");
     if (sd_service_init() != ESP_OK) {
-        ESP_LOGE(TAG, "ERRO: Falha ao alocar memória para o SD Service.");
+        ESP_LOGE(TAG, "SD Service Failed. Restarting...");
         esp_restart();
     }
+    vTaskDelay(pdMS_TO_TICKS(200));  // Stabilization delay
 
-    // 2. CHECK DE HARDWARE (O "Probe")
-    // Tentamos abrir um arquivo qualquer.
-    // O sd_open_read_sync vai bloquear (esperar o Mutex) até a sdtask terminar
-    // a primeira tentativa de mount.
-    ESP_LOGI(TAG, "Verificando hardware do SD Card...");
+    // ----------------------------------------------------------------
+    // CONFIGURATION & WI-FI PHASE
+    // ----------------------------------------------------------------
+    char ssid[33] = {0};
+    char pass[65] = {0};
+    bool online = false;
 
-    sd_file_handle_t probe_handle;
-    sd_status_t probe_st =
-        sd_open_read_sync("/sdcard/probe_boot.txt", &probe_handle);
+    ESP_LOGI(TAG, "Processing Configuration...");
 
-    // Analisamos o resultado:
-    // Se retornar FILE_NOT_FOUND, o cartão ESTÁ LÁ (Hardware OK), só o arquivo
-    // que não existe. Se retornar OK, o cartão ESTÁ LÁ. Se retornar NOT_MOUNTED
-    // ou IO_ERROR, o cartão NÃO ESTÁ LÁ.
+    // CALL SHARED LOGIC: Pass buffers because we NEED credentials now (Boot)
+    if (process_config_file(ssid, sizeof(ssid), pass, sizeof(pass))) {
+        // If we got an SSID from the JSON, try to connect
+        if (strlen(ssid) > 0) {
+            snprintf((char*)global_data.status_msg,
+                     sizeof(global_data.status_msg),
+                     "Connecting: %s",
+                     ssid);
+            ESP_LOGI(TAG, "Config loaded. Connecting to %s...", ssid);
 
-    if (probe_st == SD_STATUS_ERR_NOT_MOUNTED || probe_st == SD_STATUS_ERR_IO) {
-        ESP_LOGE(TAG,
-                 "ERRO CRÍTICO: SD Card não detectado (Status: %s).",
-                 sd_status_str(probe_st));
-        ESP_LOGE(TAG, "Verifique se o cartão está inserido.");
-        ESP_LOGE(TAG, "Reiniciando em 5 segundos...");
-        vTaskDelay(pdMS_TO_TICKS(5000));
-        esp_restart();
+            // This function blocks until Connected or Failed (3 retries)
+            if (wifi_init_sta(ssid, pass) == ESP_OK) {
+                online = true;
+                snprintf((char*)global_data.status_msg,
+                         sizeof(global_data.status_msg),
+                         "Online: %s",
+                         ssid);
+                ESP_LOGI(TAG, "Wi-Fi Connected!");
+            } else {
+                ESP_LOGW(TAG, "Wi-Fi Connection Failed.");
+            }
+        } else {
+            ESP_LOGW(TAG, "No SSID in config file.");
+        }
     }
 
-    // Se abriu (improvável, mas possível), fechamos logo.
-    if (probe_st == SD_STATUS_OK) {
-        sd_close_sync(probe_handle);
+    // Fallback logic
+    if (!online) {
+        snprintf((char*)global_data.status_msg,
+                 sizeof(global_data.status_msg),
+                 "Mode: AP Config");
+        ESP_LOGI(TAG, "Starting AP Mode...");
+        wifi_init_softap();
     }
 
-    ESP_LOGI(TAG, "Hardware SD confirmado com sucesso.");
+    // ----------------------------------------------------------------
+    // START SERVICES
+    // ----------------------------------------------------------------
 
-    // ------------------------------------------------------------
-    // NÍVEL 2: Conectividade e Interface - Crítico
-    // ------------------------------------------------------------
-    ESP_LOGI(TAG, "Iniciando Wi-Fi...");
-    wifi_init_softap();  // Se falhar internamente, use ESP_ERROR_CHECK lá
-                         // dentro
-
-    ESP_LOGI(TAG, "Iniciando Web Server...");
+    ESP_LOGI(TAG, "Starting Web Server...");
     if (start_webserver() == NULL) {
-        ESP_LOGE(TAG, "Falha ao iniciar WebServer. Reiniciando...");
-        esp_restart();
-    }
-
-    // ------------------------------------------------------------
-    // FASE DE CONFIGURAÇÃO (Sincronização)
-    // ------------------------------------------------------------
-
-    ESP_LOGI(TAG, "Aguardando primeira configuracao valida...");
-
-    // Cria a task de config para ler o JSON
-    TaskHandle_t temp_handle = NULL;
-    xTaskCreate(config_task, "config_task", 4096, NULL, 5, &temp_handle);
-    config_task_handle = temp_handle;
-
-    // Espera até 10 segundos para receber a notificação da config_task
-    if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10000)) == 0) {
-        ESP_LOGW(TAG, "TIMEOUT: Configuração demorou muito ou falhou.");
-        ESP_LOGW(TAG, "Seguindo com valores padrão hardcoded.");
-        // Não reiniciamos, pois o sistema "sobrevive" com defaults
+        ESP_LOGE(TAG, "Webserver failed.");
     } else {
-        ESP_LOGI(TAG, "Configuração carregada com sucesso!");
+        // --- COLAR ISTO AQUI ---
+        esp_netif_ip_info_t ip_info;
+        esp_netif_t* netif = NULL;
+
+        // Tenta pegar a interface Station (Online) ou AP (Fallback)
+        if (online) {
+            netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+        } else {
+            netif = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+        }
+
+        if (netif) {
+            esp_netif_get_ip_info(netif, &ip_info);
+
+            // Log Bonito no Terminal
+            ESP_LOGI(TAG, "=================================================");
+            ESP_LOGI(TAG, " DASHBOARD: https://" IPSTR, IP2STR(&ip_info.ip));
+            ESP_LOGI(TAG, "=================================================");
+
+            // Atualiza a msg de status global (para o display/sensor)
+            // snprintf((char*)global_data.status_msg,
+            //          sizeof(global_data.status_msg),
+            //          "IP: " IPSTR,
+            //          IP2STR(&ip_info.ip));
+        }
     }
 
-    // ------------------------------------------------------------
-    // NÍVEL 3: Aplicação e Periféricos
-    // ------------------------------------------------------------
+    // Create the task responsible for future reloads
+    xTaskCreate(config_task, "config_task", 4096, NULL, 5, &config_task_handle);
+
     ESP_ERROR_CHECK(tft_backlight_init());
     init_led();
-
-    // if (mqtt_app_start() != ESP_OK) {
-    //     ESP_LOGE(TAG, "ERRO CRÍTICO: MQTT não iniciou.");
-    //     // Opcional: reiniciar o ESP se o MQTT for vital
-    //     // esp_restart();
-    // } else {
-    //     ESP_LOGI(TAG, "MQTT iniciado com sucesso");
-    // }
-
     ESP_ERROR_CHECK(dht20_init());
-
     ESP_ERROR_CHECK(init_sensor_logger());
 
-    ESP_LOGI(TAG, "Loop principal iniciado. Acesse https://192.168.4.1");
+    if (online) {
+        mqtt_app_start();
+    }
 
-    // Loop infinito da Main (pode ser usado para lógica extra ou Watchdog)
+    ESP_LOGI(TAG, "System Ready.");
+
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
