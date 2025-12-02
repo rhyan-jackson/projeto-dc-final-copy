@@ -1,7 +1,7 @@
 # 🌐 Connected Devices Project – Progress Report
 
 ## 👥 Engineer Buddies
-- **André Vasconcelos**  
+- **André Vasconcelos**
 - **Rhyan Matos**
 
 ---
@@ -9,6 +9,32 @@
 # 📅 Project Progress Report
 
 This document details the evolution of the firmware development, organized by implementation weeks (newest → oldest), mapping the developed functionalities to the proposed functional requirements.
+
+---
+
+## 🟧 Week 4: Resilience, Dynamic Config & MQTT Finalization (27 Nov – 02 Dec)
+
+**Contributions:** Rhyan Matos: 50% | André Vasconcelos: 50%
+
+### 🚀 Progress
+
+### **✔ Dynamic Wi-Fi & Failover Strategy – Complete**
+- **Implementation:** Refactored Wi-Fi logic to support **Station Mode** (connecting to a router) using credentials loaded from `config.json`.
+- **Failover:** Implemented a robust fallback mechanism. If the device fails to connect to the configured network (Station), it automatically reverts to **SoftAP mode** to allow reconfiguration.
+
+### **✔ MQTT Asynchronous Service – Complete**
+- **Implementation:** Created a dedicated `mqtt_service` component.
+- **Architecture:** Uses an internal **Queue** to decouple sensor reading from network publishing. This ensures that network latency or disconnections do not block the sensor tasks.
+- **Features:** Conditional startup (only starts if online) and automatic data queuing.
+
+### **🛡 System Resilience & Error Handling – Complete**
+- **SD Card Protection:** Implemented logic to handle SD card removal during runtime without crashing.
+- **Queue Management:** Added drop-counting logic to warn via UART if the logging queue becomes full (e.g., if SD write is too slow).
+- **Memory Safety:** Optimized configuration parsing to use Heap instead of Stack for large JSON buffers.
+
+### **⚙️ Full Web Configuration – Complete**
+- **Feature:** The Web Dashboard now includes a form to edit Wi-Fi credentials, Device Name, and Sensor Period.
+- **Action:** Clicking "Save" writes to `config.json` on the SD card and triggers a system restart to apply changes.
 
 ---
 
@@ -28,10 +54,7 @@ This document details the evolution of the firmware development, organized by im
 
 ### **🖥 Web Interface & Dashboard – Extra Feature (Complete)**
 - Fully functioning HTTPS webserver serving static files from the **SD card**, including:  
-  - **HTML**  
-  - **CSS**  
-  - **JavaScript**  
-- REST API available for configuration interaction.  
+  - **HTML** - **CSS** - **JavaScript** - REST API available for configuration interaction.  
 - Dashboard with animated thermometer and hygrometer, updated via polling.  
 - Reading all web assets from the SD ensures modularity and allows updates without reflashing the firmware.
 
@@ -101,12 +124,12 @@ This document details the evolution of the firmware development, organized by im
 |------------------------|:------:|-------|
 | Temperature/Humidity Reading (Configurable) | ✅ | Fully implemented (DHT20 + dynamic JSON config). |
 | TFT Screen Data Visualization | ⚠️ | Backlight OK; graphics pending. |
-| RGB LED Status Indication | ⚠️ | LED logic complete; final task integration pending. |
-| Event Logging (MicroSD) | ✅ | Asynchronous, audit-safe logging. |
+| RGB LED Status Indication | ✅ | LED logic integrated with SD and error states. |
+| Event Logging (MicroSD) | ✅ | Asynchronous, audit-safe logging with removal handling. |
 | TFT Brightness Control | ✅ | ADC → PWM fully functional. |
-| JSON Configurations (User/Factory) | ✅ | Read, fallback, web editing all working. |
-| Wi-Fi Connectivity | ✅ | SoftAP operational. |
-| MQTT Publishing | 🔄 | SSL certificates OK; final integration in progress. |
+| JSON Configurations (User/Factory) | ✅ | Read, fallback, web editing, and auto-restart working. |
+| Wi-Fi Connectivity | ✅ | Dynamic Station Mode with AP Fallback. |
+| MQTT Publishing | ✅ | Secure SSL connection with Async Queue service. |
 | Power Consumption Strategy | ⚠️ | Planned (see below). |
 | **Serve Web Files (HTML/CSS/JS) from SD Card** | ✅ | Fully supported by the webserver. |
 
@@ -127,9 +150,9 @@ This will be implemented once core features are stable.
 ---
 
 # 🚧 Next Steps
-- Finalize MQTT integration and ensure reconnection stability.  
 - Integrate graphical library for TFT data rendering.  
 - Begin implementing the **Power Saving Strategy**.  
+- Perform long-duration stability tests.
 
 # 📅 Weekly Contribution Chart
 
@@ -139,6 +162,6 @@ This will be implemented once core features are stable.
 | Week 1 | 50% | 50% |
 | Week 2 | 50% | 50% |
 | Week 3 | 50% | 50% |
-| Week 4 | 0% | 0% |
+| Week 4 | 50% | 50% |
 
 ---
