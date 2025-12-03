@@ -5,72 +5,158 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ESP32 Dashboard</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="icon" href="data:,">
 </head>
 <body>
     <div class="dashboard">
+        
         <div class="header">
-            <div class="logo">ESP32 Dashboard</div>
+            <div class="logo">
+                <span class="logo-icon">⚡</span> ESP32 Dashboard
+            </div>
             <div class="header-stats">
                 <div class="stat-chip">
-                    <span>⏱️</span> <span id="uptime-display">--</span> min.
+                    <span>⏱️</span> <span id="uptime-display">-- min</span>
                 </div>
                 <div class="stat-chip">
-                    <span>💾</span> <span id="memory-display">--</span> %
+                    <span>🧠</span> <span id="heap-display">-- %</span> RAM
                 </div>
             </div>
         </div>
 
-        <div class="main-grid">
-            <div>
-                <div class="card">
-                    <div class="card-title">Monitoramento Ambiental</div>
-                    <div class="sensors-grid">
-                        <div class="sensor-card temp-card glow">
-                            <div class="sensor-icon">🌡️</div>
-                            <div class="sensor-value" id="temp-value">--°</div>
-                            <div class="sensor-label">Temperatura</div>
-                        </div>
-
-                        <div class="sensor-card humidity-card glow">
-                            <div class="sensor-icon">💧</div>
-                            <div class="sensor-value" id="humidity-value">--%</div>
-                            <div class="sensor-label">Humidade</div>
-                        </div>
-                    </div>
+        <h2 class="section-title">Estado do Sistema</h2>
+        <div class="status-grid">
+            
+            <div class="mini-card">
+                <div class="mini-card-header">
+                    <span class="card-label">Wi-Fi (Station)</span>
+                    <span id="wifi-badge" class="badge">--</span>
+                </div>
+                <div class="mini-card-row">
+                    <span class="label">IP</span>
+                    <span class="value monospace" id="wifi-ip">0.0.0.0</span>
+                </div>
+                <div class="mini-card-row">
+                    <span class="label">Sinal</span>
+                    <span class="value" id="wifi-rssi">N/A</span>
                 </div>
             </div>
 
-            <div class="info-cards">
-                <div class="card">
-                    <div class="card-title">Informação do Sistema</div>
-                    <div class="info-card">
-                        <div class="info-row">
-                            <span class="info-label">Tempo Ativo</span>
-                            <span class="info-value" id="sys-uptime">-- min.</span>
-                        </div>
-                        <div class="info-row">
-                            <span class="info-label">RAM Ocupada</span>
-                            <span class="info-value" id="sys-ram-info">-- KB</span>
-                        </div>
-                    </div>
+            <div class="mini-card">
+                <div class="mini-card-header">
+                    <span class="card-label">SoftAP</span>
+                    <span class="badge badge-success">Ativo</span>
+                </div>
+                <div class="mini-card-row">
+                    <span class="label">IP</span>
+                    <span class="value monospace" id="ap-ip">192.168.4.1</span>
+                </div>
+                <div class="mini-card-row">
+                    <span class="label">Clientes</span>
+                    <span class="value" id="ap-clients">0</span>
+                </div>
+            </div>
+
+            <div class="mini-card">
+                <div class="mini-card-header">
+                    <span class="card-label">Sensor DHT20</span>
+                    <span id="sensor-badge" class="badge badge-success">Montado</span>
+                </div>
+                <div class="mini-card-row">
+                    <span class="label">Estado</span>
+                    <span class="value">Leitura OK</span>
+                </div>
+                <div class="mini-card-row">
+                    <span class="label">Período</span>
+                    <span class="value" id="sensor-period-display">-- s</span>
+                </div>
+            </div>
+
+            <div class="mini-card">
+                <div class="mini-card-header">
+                    <span class="card-label">MQTT / Rede</span>
+                    <span id="mqtt-badge" class="badge">--</span>
+                </div>
+                <div class="mini-card-row">
+                    <span class="label">Status</span>
+                    <span class="value small-text" id="sys-msg">--</span>
+                </div>
+                <div class="mini-card-row">
+                    <span class="label">Enviadas</span>
+                    <span class="value" id="mqtt-sent">0</span>
+                </div>
+                <div class="mini-card-row">
+                    <span class="label">Falhas</span>
+                    <span class="value" id="mqtt-errors">0</span>
+                </div>
+                <div class="mini-card-row">
+                    <span class="label">Em Fila</span>
+                    <span class="value" id="mqtt-queue">0</span>
+                </div>
+            </div>
+
+            <div class="mini-card">
+                <div class="mini-card-header">
+                    <span class="card-label">Cartão SD</span>
+                    <span id="sd-badge" class="badge">--</span>
+                </div>
+                <div class="mini-card-row">
+                    <span class="label">Espaço Livre</span>
+                    <span class="value" id="sd-free">--</span>
+                </div>
+                <div class="mini-card-row">
+                    <span class="label">Entradas Log</span>
+                    <span class="value" id="sd-logs">0</span>
+                </div>
+            </div>
+
+            <div class="mini-card">
+                <div class="mini-card-header">
+                    <span class="card-label">Dispositivo</span>
+                    <span class="badge badge-info">ESP32-C6</span>
+                </div>
+                <div class="mini-card-row">
+                    <span class="label">Firmware</span>
+                    <span class="value monospace" id="sys-fw">v1.0</span>
+                </div>
+                <div class="mini-card-row">
+                    <span class="label">UID</span>
+                    <span class="value monospace small-text" id="sys-uid">--</span>
                 </div>
             </div>
         </div>
 
-        <div class="status-bar">
-            <div class="status-indicator"></div>
-            <div class="status-text" id="status-message">A aguardar dados...</div>
+        <h2 class="section-title">Monitor Ambiental</h2>
+        <div class="monitor-card glow">
+            <div class="monitor-grid">
+                <div class="monitor-item">
+                    <span class="monitor-label">Temperatura</span>
+                    <span class="monitor-value temp" id="temp-value">--°C</span>
+                </div>
+                <div class="monitor-divider"></div>
+                <div class="monitor-item">
+                    <span class="monitor-label">Humidade</span>
+                    <span class="monitor-value hum" id="hum-value">--%</span>
+                </div>
+                <div class="monitor-divider"></div>
+                <div class="monitor-item">
+                    <span class="monitor-label">Última Atualização</span>
+                    <span class="monitor-value time" id="last-update">--:--:--</span>
+                </div>
+            </div>
+            <div class="progress-container">
+                 <div class="progress-bar" id="update-bar"></div>
+            </div>
         </div>
 
         <div class="config-section">
             <div class="config-header">
-                <h2 class="config-title">Configurações de Rede</h2>
+                <h2 class="config-title">Configurações</h2>
             </div>
 
             <div id="config-form" class="form-grid">
-                
                 <div class="form-group">
-                    <label class="form-label" for="wifi_ssid">Nome da Rede (SSID)</label>
+                    <label class="form-label" for="wifi_ssid">SSID Wi-Fi</label>
                     <input class="form-input" type="text" id="wifi_ssid" maxlength="32" placeholder="Nome da rede...">
                 </div>
 
@@ -80,23 +166,24 @@
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label" for="nome_dispositivo">Nome do Dispositivo</label>
+                    <label class="form-label" for="nome_dispositivo">Nome Dispositivo</label>
                     <input class="form-input" type="text" id="nome_dispositivo" maxlength="20">
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label" for="sensor_period_s">Intervalo Leitura (seg)</label>
-                    <input class="form-input" type="number" id="sensor_period_s" min="1" max="3600">
+                    <label class="form-label" for="sensor_period_s">Período Leitura (s)</label>
+                    <div class="input-with-action">
+                        <input class="form-input" type="number" id="sensor_period_s" min="1" max="3600">
+                    </div>
                 </div>
-
             </div>
 
             <div class="button-group">
                 <button class="btn btn-primary" id="btn-save" onclick="saveConfig()">
-                    💾 Gravar e Reiniciar
+                    💾 Gravar
                 </button>
                 <button class="btn btn-secondary" id="btn-reset" onclick="resetConfig()">
-                    🔄 Recarregar
+                    🔄 Cancelar
                 </button>
             </div>
 

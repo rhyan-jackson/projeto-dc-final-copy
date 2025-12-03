@@ -4,6 +4,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "led.h" // ADICIONADO: Necessário para reportar o estado ao LED
 
 static const char *TAG = "TFT_BL";
 
@@ -92,6 +93,9 @@ void tft_backlight_task(void *pvParameters)
             ESP_LOGD(TAG, "ADC: %d | Duty: %d", adc_raw, duty);
         } else {
             ESP_LOGW(TAG, "Falha ao ler ADC!");
+            
+            // ADICIONADO: Se falhou a leitura, reporta estado ERRO (Vermelho)
+            led_report_state(LED_STATE_ERROR);
         }
         vTaskDelay(pdMS_TO_TICKS(50));
     }

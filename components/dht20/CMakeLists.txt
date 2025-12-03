@@ -3,5 +3,5 @@
 idf_component_register(
     SRCS "dht20.c"
     INCLUDE_DIRS "." "../../include"
-    REQUIRES driver logger
+    REQUIRES driver logger led
 )

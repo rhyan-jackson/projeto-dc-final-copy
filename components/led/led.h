@@ -7,24 +7,42 @@
  */
 
 #pragma once
+#include <stdint.h>
 #include "esp_err.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+// -----------------------------------------------------------------------------
+// Definições de Estados do Sistema (Conforme Requisitos)
+// -----------------------------------------------------------------------------
+// Usados para comunicar com a tarefa via led_report_state()
+#define LED_STATE_NORMAL       1   // Estado Normal (Verde)
+#define LED_STATE_ERROR        2   // Estado de Erro (Vermelho)
+#define LED_STATE_TRANSMISSION 3   // Estado de Transmissão (Amarelo)
+
 /**
  * @brief Initializes the LED (GPIO or Addressable LED) peripheral.
  *
  * Configures the necessary hardware peripheral (e.g., RMT for Addressable LEDs or GPIO)
  * and ensures the LED is turned off upon startup.
+ * Creates the internal FreeRTOS task responsible for listening to notifications.
  *
  * @return esp_err_t ESP_OK if the initialization is successful, an error code otherwise.
  */
 esp_err_t init_led(void);
 
+/**
+ * @brief Envia uma notificação para a tarefa de controlo do LED.
+ * * Esta função é thread-safe e deve ser usada pelas outras tarefas (Main, Sensor, WiFi)
+ * para reportar o estado do sistema sem precisarem de saber manipular TaskHandles.
+ * * @param state Um dos defines: LED_STATE_NORMAL, LED_STATE_ERROR ou LED_STATE_WIFI
+ */
+void led_report_state(uint32_t state);
+
 // -----------------------------------------------------------------------------
-// LED Color Control Functions
+// Low Level LED Control Functions (Usadas internamente ou para debug)
 // -----------------------------------------------------------------------------
 
 /**

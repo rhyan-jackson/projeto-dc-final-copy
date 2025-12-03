@@ -3,5 +3,5 @@
 idf_component_register(
     SRCS "tft.c"
     INCLUDE_DIRS "."
-    REQUIRES driver esp_adc
+    REQUIRES driver esp_adc led
 )

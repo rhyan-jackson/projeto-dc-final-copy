@@ -10,6 +10,7 @@
 #include "esp_vfs_fat.h"
 #include "sdkconfig.h"
 #include "sdmmc_cmd.h"
+#include "led.h" // ADICIONADO: Integração com LED
 
 static const char* TAG = "sdcard";
 #define SD_MOUNT_POINT "/sdcard"
@@ -70,6 +71,8 @@ esp_err_t sdcard_init(void) {
         spi_bus_initialize(s_host_slot, &bus_cfg, SDSPI_DEFAULT_DMA);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "Falha SPI Bus Init: %s", esp_err_to_name(ret));
+        // [LED] Falha crítica de hardware
+        led_report_state(LED_STATE_ERROR); 
         return ret;
     }
 
@@ -87,6 +90,12 @@ esp_err_t sdcard_init(void) {
                  "Falha Mount: %s. Libertando SPI bus...",
                  esp_err_to_name(ret));
         spi_bus_free(s_host_slot);
+        
+        // [LED] Falha de montagem (Cartão ausente ou corrompido no boot)
+        // NOTA: Se for esperado que arranque sem cartão, pode remover este report.
+        // Mas para debug é útil saber que falhou o init.
+        led_report_state(LED_STATE_ERROR);
+        
         return ret;
     }
 

@@ -1,9 +1,10 @@
 #include "mqtt_service.h"
-#include "mqtt_client.h"       // 🔹 obrigatório
+#include "mqtt_client.h"       
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "esp_log.h"
-#include "shared.h"            // para global_data
+#include "shared.h" 
+#include "led.h"
 
 static const char *TAG = "mqtt_svc";
 
@@ -11,7 +12,7 @@ static const char *TAG = "mqtt_svc";
 #define MQTT_SERVICE_QUEUE_LEN 16
 #define MQTT_SERVICE_TASK_STACK 4096
 #define MQTT_SERVICE_TASK_PRIO  (tskIDLE_PRIORITY + 3)
-#define MQTT_RETRY_INTERVAL_MS  5000 // ms se estiver desconectado
+#define MQTT_RETRY_INTERVAL_MS  5000 
 
 /* ====== Estado Interno ====== */
 static QueueHandle_t            s_mqtt_queue = NULL;
@@ -21,13 +22,16 @@ static bool                     s_is_connected = false;
 extern volatile global_data_t global_data;
 
 /* =========================================================
- * Task de Serviço MQTT (consome fila e publica)
+ * Task de Serviço MQTT
  * ========================================================= */
 static void mqtt_service_task(void *arg)
 {
     mqtt_request_t req;
 
     while (1) {
+        // [DASHBOARD] Atualiza a profundidade da fila para o site ver
+        global_data.mqtt_queue_depth = uxQueueMessagesWaiting(s_mqtt_queue);
+
         // Espera por pedido na fila ou timeout se desconectado
         TickType_t wait_ticks = s_is_connected ? portMAX_DELAY : pdMS_TO_TICKS(MQTT_RETRY_INTERVAL_MS);
 
@@ -37,24 +41,49 @@ static void mqtt_service_task(void *arg)
         }
 
         if (s_is_connected && s_mqtt_client != NULL) {
-            // Publica (QoS 1)
+            // Tenta publicar (QoS 1)
             int msg_id = esp_mqtt_client_publish(s_mqtt_client, MQTT_SENSOR_TOPIC, req.payload, 0, 1, 0);
 
-            if (msg_id >= 0) {
-                ESP_LOGI(TAG, "Mensagem publicada: %s (ID=%d)", req.payload, msg_id);
-            } else {
-                ESP_LOGW(TAG, "Falha ao publicar (ID=%d). Re-enfileirando...", msg_id);
-                // Coloca de volta no topo
+            // Verifica se a publicação foi aceita pelo stack TCP/IP do ESP
+            if (msg_id < 0) {
+                // ERRO
+                led_report_state(LED_STATE_ERROR);
+                
+                ESP_LOGW(TAG, "Falha imediata no publish (ID=%d). Forçando status desconectado.", msg_id);
+                
+                s_is_connected = false; 
+                
+                // [DASHBOARD] Atualiza stats
+                global_data.mqtt_connected = false;
+                global_data.mqtt_error_count++;
+
+                // LÓGICA ORIGINAL: Devolve a mensagem para o topo da fila para não perder dados
                 if (xQueueSendToFront(s_mqtt_queue, &req, 0) != pdTRUE) {
                     ESP_LOGE(TAG, "Fila cheia! Mensagem perdida: %s", req.payload);
                 }
-                vTaskDelay(pdMS_TO_TICKS(100));
+                
+                // Pequeno delay para evitar loop rápido se houver falha contínua
+                vTaskDelay(pdMS_TO_TICKS(1000));
+            } 
+            else {
+                // SUCESSO
+                led_report_state(LED_STATE_NORMAL);
+                ESP_LOGI(TAG, "Mensagem publicada: %s (ID=%d)", req.payload, msg_id);
+                
+                // [DASHBOARD] Incrementa contador
+                global_data.mqtt_sent_count++;
             }
         } else {
-            // Desconectado, devolve para topo da fila
+            // DESCONECTADO
             ESP_LOGW(TAG, "Desconectado. Aguardando conexão para publicar...");
+            
+            // [DASHBOARD]
+            global_data.mqtt_connected = false;
+
+            // LÓGICA ORIGINAL: Devolve para topo da fila
             if (xQueueSendToFront(s_mqtt_queue, &req, 0) != pdTRUE) {
                 ESP_LOGE(TAG, "Fila cheia! Mensagem perdida: %s", req.payload);
+                global_data.mqtt_error_count++; // Conta como erro se perdermos a msg
             }
             vTaskDelay(pdMS_TO_TICKS(MQTT_RETRY_INTERVAL_MS));
         }
@@ -81,6 +110,12 @@ esp_err_t mqtt_service_init(void *client)
         return ESP_ERR_NO_MEM;
     }
 
+    // Reset de contadores globais
+    global_data.mqtt_connected = false;
+    global_data.mqtt_sent_count = 0;
+    global_data.mqtt_error_count = 0;
+    global_data.mqtt_queue_depth = 0;
+
     BaseType_t ok = xTaskCreate(
         mqtt_service_task,
         "mqtt_svc_task",
@@ -104,12 +139,14 @@ esp_err_t mqtt_service_init(void *client)
 void mqtt_service_set_connected(void)
 {
     s_is_connected = true;
+    global_data.mqtt_connected = true;
     ESP_LOGI(TAG, "Serviço MQTT: Conectado. Processando fila...");
 }
 
 void mqtt_service_set_disconnected(void)
 {
     s_is_connected = false;
+    global_data.mqtt_connected = false;
     ESP_LOGW(TAG, "Serviço MQTT: Desconectado. Mensagens serão enfileiradas...");
 }
 
@@ -131,6 +168,7 @@ esp_err_t mqtt_log_sensor_data_async(float temperature, float humidity)
 
     if (sent != pdTRUE) {
         ESP_LOGE(TAG, "Fila MQTT cheia! Mensagem perdida: %s", req.payload);
+        global_data.mqtt_error_count++; // Conta erro de overflow
         return ESP_ERR_TIMEOUT;
     }
 

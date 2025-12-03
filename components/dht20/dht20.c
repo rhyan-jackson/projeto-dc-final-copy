@@ -7,6 +7,7 @@
 #include "driver/i2c_master.h"
 #include "shared.h"
 #include "logger.h"
+#include "led.h" // ADICIONADO: Para controlar o LED de estado
 
 #define DHT20_ADDR 0x38
 #define TAG "dht20"
@@ -45,6 +46,9 @@ static void sensor_task(void *pvParameters)
         } else {
             ESP_LOGE(TAG, "Falha de leitura (err=%d)", err);
             snprintf((char*)global_data.status_msg, sizeof(global_data.status_msg), "Erro Sensor");
+            
+            // ADICIONADO: Falha de leitura -> Estado Erro (Vermelho)
+            led_report_state(LED_STATE_ERROR);
         }
 
         sensor_logger_notify_event();

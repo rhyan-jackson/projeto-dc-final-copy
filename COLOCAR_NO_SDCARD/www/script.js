@@ -2,7 +2,7 @@ const API_CONFIG = 'config.json';
 const API_SYSTEM = '/api/system';
 const SAVE_URL = '/save';
 
-// Mapeamento: Chave JSON <-> ID HTML
+// Mapeamento: Chave JSON <-> ID HTML do Input
 const FIELD_MAP = {
     'wifi_ssid': 'wifi_ssid',
     'wifi_pass': 'wifi_pass',
@@ -11,138 +11,166 @@ const FIELD_MAP = {
 };
 
 window.onload = async () => {
-    // 1. Carrega inputs
     await carregarConfig();
-
-    // 2. Inicia loop de sensores (2 segundos)
+    // Atualiza a cada 2 segundos
     setInterval(atualizarSistema, 2000);
     atualizarSistema();
 };
 
-// --- POLLING DE DADOS (Mantido do original) ---
 async function atualizarSistema() {
     try {
         const response = await fetch(API_SYSTEM);
         if (!response.ok) return;
-
         const data = await response.json();
 
-        // Header Stats
+        // 1. Header Stats
         if (data.uptime !== undefined) {
-            const uptime_minutes = (data.uptime / 60).toFixed(1);
-            updateText('uptime-display', uptime_minutes);
-            updateText('sys-uptime', uptime_minutes + ' min.');
+            updateText('uptime-display', formatUptime(data.uptime));
         }
-
         if (data.used_heap && data.total_heap) {
-            const usedKB = (data.used_heap / 1024).toFixed(1);
-            const totalKB = (data.total_heap / 1024).toFixed(1);
-            const totalPercentageKB = (usedKB / totalKB * 100).toFixed(1);
-
-            updateText('memory-display', totalPercentageKB); // Apenas numero
-            updateText('sys-ram-info', `${usedKB}/${totalKB} KB (${totalPercentageKB} %)`);
+            const percent = ((data.used_heap / data.total_heap) * 100).toFixed(1);
+            updateText('heap-display', percent + '%');
         }
 
-        // Sensores
-        if (data.temperatura !== undefined) updateText('temp-value', data.temperatura.toFixed(1) + '°');
-        if (data.humidade !== undefined) updateText('humidity-value', data.humidade.toFixed(0) + '%');
-        if (data.status_msg) updateText('status-message', data.status_msg);
+        // 2. Wi-Fi
+        const wifiIp = data.ip_sta || "0.0.0.0";
+        updateText('wifi-ip', wifiIp);
+        updateText('wifi-rssi', (data.wifi_rssi) ? data.wifi_rssi + ' dBm' : 'N/A');
+        
+        const wifiBadge = document.getElementById('wifi-badge');
+        if (wifiIp !== "0.0.0.0") {
+            wifiBadge.innerText = "Ligado";
+            wifiBadge.className = "badge badge-success";
+        } else {
+            wifiBadge.innerText = "Offline";
+            wifiBadge.className = "badge badge-danger";
+        }
+
+        // 3. SoftAP
+        updateText('ap-ip', data.ip_ap || "--");
+        updateText('ap-clients', data.ap_clients !== undefined ? data.ap_clients : 0);
+
+        // 4. Sensor
+        if (data.sensor_period) updateText('sensor-period-display', data.sensor_period + ' s');
+        
+        // 5. MQTT (LÓGICA CORRIGIDA)
+        // Atualiza a mensagem de texto genérica
+        updateText('sys-msg', data.status_msg || "--");
+        
+        const mqttBadge = document.getElementById('mqtt-badge');
+        // Usa o booleano que vem do backend
+        if (data.mqtt_connected === true) {
+             mqttBadge.innerText = "Online";
+             mqttBadge.className = "badge badge-success";
+        } else {
+             mqttBadge.innerText = "Offline";
+             mqttBadge.className = "badge badge-danger";
+        }
+
+        // Contadores MQTT
+        if (data.mqtt_sent !== undefined) updateText('mqtt-sent', data.mqtt_sent);
+        if (data.mqtt_errors !== undefined) updateText('mqtt-errors', data.mqtt_errors);
+        if (data.mqtt_queue !== undefined) updateText('mqtt-queue', data.mqtt_queue);
+
+        // 6. SD Card
+        const sdBadge = document.getElementById('sd-badge');
+        if (data.sd_mounted) {
+            sdBadge.innerText = "Montado";
+            sdBadge.className = "badge badge-success";
+            // Backend envia MB, convertemos para GB para ficar bonito
+            const freeGB = (data.sd_free_mb / 1024).toFixed(2);
+            updateText('sd-free', freeGB + ' GB');
+            updateText('sd-logs', data.sd_log_entries || 0);
+        } else {
+            sdBadge.innerText = "Ausente";
+            sdBadge.className = "badge badge-danger";
+            updateText('sd-free', '--');
+            updateText('sd-logs', '--');
+        }
+
+        // 7. Sistema
+        updateText('sys-fw', data.firmware_ver || 'v1.0');
+        updateText('sys-uid', data.uid || '--');
+
+        // 8. Monitor
+        if (data.temperatura !== undefined) updateText('temp-value', data.temperatura.toFixed(1) + '°C');
+        if (data.humidade !== undefined) updateText('hum-value', data.humidade.toFixed(0) + '%');
+        
+        const now = new Date();
+        updateText('last-update', now.toLocaleTimeString());
 
     } catch (e) {
         console.log("Erro polling:", e);
     }
 }
 
-// --- GESTÃO DE CONFIGURAÇÃO (Nova lógica robusta) ---
+function formatUptime(seconds) {
+    if (seconds < 60) return seconds + " s";
+    if (seconds < 3600) return Math.floor(seconds / 60) + " min";
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    return `${h}h ${m}m`;
+}
+
 async function carregarConfig() {
     try {
         const response = await fetch(API_CONFIG);
-        // Se falhar (ex: 404), cria objeto vazio para não parar o script
         const config = response.ok ? await response.json() : {};
-
         for (const [jsonKey, htmlId] of Object.entries(FIELD_MAP)) {
             const el = document.getElementById(htmlId);
-            if (el) {
-                // Se undefined, mete string vazia
-                el.value = config[jsonKey] !== undefined ? config[jsonKey] : '';
-            }
+            if (el) el.value = config[jsonKey] !== undefined ? config[jsonKey] : '';
         }
     } catch (error) {
-        mostrarStatus("Erro ao ler configurações: " + error.message, "error");
+        console.error("Erro config:", error);
     }
 }
 
 async function saveConfig() {
-    alterarEstadoBotao(true);
-    const statusDiv = document.getElementById('save-status');
-    if (statusDiv) statusDiv.style.display = 'none';
+    const btn = document.getElementById('btn-save');
+    btn.disabled = true;
+    btn.innerText = "A gravar...";
 
     const payload = {};
-
-    // Constrói o JSON baseado APENAS nos campos que conhecemos
     for (const [jsonKey, htmlId] of Object.entries(FIELD_MAP)) {
         const el = document.getElementById(htmlId);
         if (el) {
             let val = el.value;
-            // Converte números explicitamente
-            if (el.type === 'number') {
-                val = parseInt(val);
-                if (isNaN(val)) val = 0;
-            }
+            if (el.type === 'number') val = parseInt(val) || 0;
             payload[jsonKey] = val;
         }
     }
 
     try {
-        const response = await fetch(SAVE_URL, {
+        const res = await fetch(SAVE_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
-
-        if (response.ok) {
-            mostrarStatus("Guardado! A reiniciar sistema...", "success");
-            // Não recarregamos a config aqui porque o ESP vai reiniciar
+        
+        const statusDiv = document.getElementById('save-status');
+        if (res.ok) {
+            statusDiv.innerText = "Gravado! A reiniciar...";
+            statusDiv.className = "status-message success";
+            statusDiv.style.display = "block";
+            setTimeout(() => location.reload(), 5000);
         } else {
-            throw new Error("Erro do servidor.");
+            throw new Error("Erro servidor");
         }
-    } catch (error) {
-        mostrarStatus("Falha ao gravar: " + error.message, "error");
-        alterarEstadoBotao(false); // Liberta botão se falhou
-    }
-}
-
-// --- UTILITÁRIOS ---
-function updateText(id, text) {
-    const el = document.getElementById(id);
-    if (el) el.innerText = text;
-}
-
-function alterarEstadoBotao(bloquear) {
-    const btn = document.getElementById('btn-save');
-    if (!btn) return;
-
-    if (bloquear) {
-        btn.disabled = true;
-        btn.dataset.textoOriginal = btn.innerText;
-        btn.innerText = "⏳ A gravar...";
-    } else {
+    } catch (e) {
+        const statusDiv = document.getElementById('save-status');
+        statusDiv.innerText = "Erro: " + e.message;
+        statusDiv.className = "status-message error";
+        statusDiv.style.display = "block";
         btn.disabled = false;
-        btn.innerText = btn.dataset.textoOriginal || "💾 Gravar e Reiniciar";
-    }
-}
-
-function mostrarStatus(msg, type) {
-    const statusDiv = document.getElementById('save-status');
-    if (statusDiv) {
-        statusDiv.innerText = msg;
-        statusDiv.className = `status-message ${type}`;
-        statusDiv.style.display = 'block';
+        btn.innerText = "💾 Gravar";
     }
 }
 
 function resetConfig() {
-    if (confirm("Descartar alterações não gravadas?")) {
-        carregarConfig();
-    }
+    if(confirm("Recarregar valores?")) carregarConfig();
+}
+
+function updateText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.innerText = text;
 }

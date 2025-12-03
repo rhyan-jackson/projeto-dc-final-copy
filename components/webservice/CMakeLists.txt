@@ -7,5 +7,7 @@ idf_component_register(
         esp_https_server
         sdcard
         esp_timer
+        vfs
+        app_update
     EMBED_TXTFILES "certs/cacert.pem" "certs/prvtkey.pem"
 )

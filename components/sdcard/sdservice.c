@@ -11,8 +11,13 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "sdcard.h"
+#include "led.h"          // ADICIONADO
+#include "shared.h"       // ADICIONADO
+#include "esp_vfs_fat.h"  // ADICIONADO
 
 static const char* TAG = "sdservice";
+
+extern volatile global_data_t global_data; // ADICIONADO
 
 /* ====== Configuration ====== */
 #ifndef SD_SERVICE_QUEUE_LEN
@@ -75,6 +80,30 @@ static volatile uint32_t s_drop_count = 0;
 /* =========================================================
  * Helpers
  * ========================================================= */
+
+// --- NOVO: CONTA LINHAS LOG ---
+static uint32_t count_log_lines(const char* path) {
+    FILE* f = fopen(path, "r");
+    if (!f) return 0;
+    uint32_t lines = 0;
+    char buf[128];
+    while (fgets(buf, sizeof(buf), f)) lines++;
+    fclose(f);
+    return lines;
+}
+
+// --- NOVO: ATUALIZA ESPAÇO ---
+static void update_sd_global_info(void) {
+    uint64_t total = 0, free = 0;
+    if (esp_vfs_fat_info("/sdcard", &total, &free) == ESP_OK) {
+        global_data.sd_total_mb = (float)total / (1024.0 * 1024.0);
+        global_data.sd_free_mb = (float)free / (1024.0 * 1024.0);
+        global_data.sd_mounted = true;
+    } else {
+        global_data.sd_mounted = false;
+    }
+}
+
 const char* sd_status_str(sd_status_t s) {
     switch (s) {
         case SD_STATUS_OK:
@@ -171,11 +200,16 @@ static void sdtask(void* arg) {
     if (init_res == ESP_OK) {
         ESP_LOGI(TAG, "Montagem inicial: SUCESSO.");
         s_state = SD_SVC_STATE_READY;
+        led_report_state(LED_STATE_NORMAL); // LED
+        update_sd_global_info();            // GLOBAL
+        global_data.sd_log_entries = count_log_lines("/sdcard/sensor.log"); // CONTA
     } else {
         ESP_LOGE(TAG,
                  "Montagem inicial: FALHA (%s). Loop de recuperacao.",
                  esp_err_to_name(init_res));
         s_state = SD_SVC_STATE_ERROR;
+        led_report_state(LED_STATE_ERROR); // LED
+        global_data.sd_mounted = false;    // GLOBAL
     }
 
     xSemaphoreGive(s_sd_mutex);
@@ -194,6 +228,12 @@ static void sdtask(void* arg) {
             if (rec_res == ESP_OK) {
                 ESP_LOGI(TAG, "SD Card Recuperado. Processando fila.");
                 s_state = SD_SVC_STATE_READY;
+                led_report_state(LED_STATE_NORMAL); // LED
+                update_sd_global_info();            // GLOBAL
+                global_data.sd_log_entries = count_log_lines("/sdcard/sensor.log");
+            } else {
+                led_report_state(LED_STATE_ERROR); // LED
+                global_data.sd_mounted = false;
             }
 
             xSemaphoreGive(s_sd_mutex);
@@ -213,6 +253,10 @@ static void sdtask(void* arg) {
         switch (req.op) {
             case SD_OP_APPEND_LINE:
                 op_status = wrap_append_line(req.path, req.line);
+                // NOVO: Conta linhas
+                if (op_status == SD_STATUS_OK && strstr(req.path, "sensor.log")) {
+                    global_data.sd_log_entries++;
+                }
                 break;
             case SD_OP_WRITE_FILE:
                 op_status = wrap_write_file(req.path, req.data, req.append);
@@ -238,6 +282,8 @@ static void sdtask(void* arg) {
             ESP_LOGE(TAG, "Falha IO (SD Removido). Pausando fila.");
             sdcard_deinit();
             s_state = SD_SVC_STATE_ERROR;
+            led_report_state(LED_STATE_ERROR); // LED
+            global_data.sd_mounted = false;    // GLOBAL
 
             if (is_sync_req) {
                 xQueueReceive(s_sd_queue, &temp_req, 0);

@@ -11,6 +11,8 @@ static const char *TAG = "LED";
 
 #define LED_GPIO CONFIG_BLINK_GPIO
 
+// Variável estática: Só este ficheiro a vê. Guarda o ID da tarefa "Ouvinte".
+static TaskHandle_t xLedNotifyTaskHandle = NULL;
 static led_strip_handle_t led_strip;
 
 typedef struct {
@@ -23,6 +25,27 @@ static volatile rgb current_color = {0, 0, 0};
 static volatile bool blink_activate = 0;
 static volatile bool blink_alternate = 1;
 static volatile uint16_t period = 1000;
+
+// --- TAREFA OUVINTE (A que fica à espera da notificação) ---
+static void vTaskLedControl(void *pvParameters) {
+    uint32_t comandoRecebido = 0;
+    for (;;) {
+        // Fica a dormir até receber notificação
+        xTaskNotifyWait(0, 0, &comandoRecebido, portMAX_DELAY);
+
+        // Processa o comando
+        if (comandoRecebido == LED_STATE_ERROR) {
+            set_led_static_color(16, 0, 0); // Vermelho
+        } 
+        else if (comandoRecebido == LED_STATE_NORMAL) {
+            set_led_static_color(0, 16, 0); // Verde
+        }
+        else if (comandoRecebido == LED_STATE_TRANSMISSION) {
+            // Exemplo: Amarelo a piscar rápido durante transmissão
+            set_led_blink_color(16, 16, 0, 500); 
+        }
+    }
+}
 
 void led_task (void *arg) {
     while (1) {
@@ -38,6 +61,14 @@ void led_task (void *arg) {
         }
         led_strip_refresh(led_strip);
         vTaskDelay(pdMS_TO_TICKS(period));
+    }
+}
+
+// --- FUNÇÃO PÚBLICA PARA ENVIAR NOTIFICAÇÃO ---
+void led_report_state(uint32_t state) {
+    // Verifica se a tarefa existe antes de tentar notificar
+    if (xLedNotifyTaskHandle != NULL) {
+        xTaskNotify(xLedNotifyTaskHandle, state, eSetValueWithOverwrite);
     }
 }
 
@@ -69,6 +100,8 @@ esp_err_t init_led(void)
     }
 
     xTaskCreate(led_task, "led_task", 2048, NULL, 5, NULL);
+
+    xTaskCreate(vTaskLedControl, "led_ctrl", 2048, NULL, 5, &xLedNotifyTaskHandle);
 
     ESP_LOGI(TAG, "LED configurado com sucesso.");
     return ESP_OK;

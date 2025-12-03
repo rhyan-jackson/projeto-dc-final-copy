@@ -10,6 +10,7 @@
 #include "sdservice.h"
 #include "shared.h"
 #include "mqtt_service.h"
+#include "led.h" // ADICIONADO: Necessário para controlo do LED
 
 static const char* TAG = "logger";
 #define SENSOR_LOG_PATH "/sdcard/sensor.log"
@@ -72,11 +73,15 @@ static void sensor_logger_task(void* pvParameters) {
     while (1) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
+        // [LED] Início: Garante estado NORMAL (Verde) enquanto prepara dados
+        led_report_state(LED_STATE_NORMAL);
+
         // Captura os dados globais atuais
         memcpy(&local_snapshot, (void*)&global_data, sizeof(global_data_t));
         int64_t time_ms = esp_timer_get_time() / 1000;
+        
         // =================================================================
-        // 1. Enfileirar para SD Card (mantido)
+        // 1. Enfileirar para SD Card
         // =================================================================
         // Formato SD: Timestamp, Temperatura, Umidade, Período
         int len = snprintf(log_buffer, sizeof(log_buffer), "%lld,%.2f,%.2f,%d",
@@ -89,24 +94,37 @@ static void sensor_logger_task(void* pvParameters) {
         if (len > 0 && len < sizeof(log_buffer)) {
             esp_err_t err = sd_log_line_async(SENSOR_LOG_PATH, log_buffer);
 
-            if (err != ESP_OK) {
-                ESP_LOGW(TAG,
-                         "Falha ao enfileirar log no SD: %s",
-                         esp_err_to_name(err));
+            if (err == ESP_OK) {
+                // [LED] SUCESSO SD: Pisca Amarelo (Transmissão) brevemente
+                led_report_state(LED_STATE_TRANSMISSION);
+                vTaskDelay(pdMS_TO_TICKS(2000)); // Delay para o flash ser visível
+                led_report_state(LED_STATE_NORMAL);
+            } else {
+                // [LED] FALHA SD: Log interno, mas mantém VERDE (não alarma utilizador)
+                ESP_LOGW(TAG, "Falha ao enfileirar log no SD: %s", esp_err_to_name(err));
             }
         }
         
         // =================================================================
-        // 2. Enfileirar para MQTT Service (NOVO)
+        // 2. Enfileirar para MQTT Service
         // =================================================================
         // Envia os dados atuais de temperatura e umidade para o serviço MQTT de forma assíncrona
         esp_err_t err_mqtt = mqtt_log_sensor_data_async(local_snapshot.temperature, local_snapshot.humidity);
+        bool has_mqtt_error = false;
 
         if (err_mqtt != ESP_OK) {
             ESP_LOGW(TAG, "Falha ao enfileirar dados MQTT: %s (fila cheia?)", esp_err_to_name(err_mqtt));
+            has_mqtt_error = true;
         }
-        // Os dados de status (ex: "Erro Sensor") são obtidos pelo mqtt_service usando global_data.status_msg
 
+        // =================================================================
+        // 3. Verificação de Erro Crítico (MQTT)
+        // =================================================================
+        if (has_mqtt_error) {
+            // [LED] ERRO: Se falhar envio para rede, mostra VERMELHO por 2s
+            led_report_state(LED_STATE_ERROR);
+            vTaskDelay(pdMS_TO_TICKS(2000));
+        }
     }
 }
 

@@ -132,6 +132,8 @@ static void config_task(void* pvParameters) {
    MAIN APPLICATION
    ========================================================================== */
 void app_main(void) {
+    ESP_ERROR_CHECK(init_led());
+
     // Desativa logs informativos do Wi-Fi, mostrando apenas Avisos e Erros
     esp_log_level_set("wifi", ESP_LOG_WARN);
 
@@ -238,10 +240,9 @@ void app_main(void) {
     }
 
     // Create the task responsible for future reloads
-    xTaskCreate(config_task, "config_task", 4096, NULL, 5, &config_task_handle);
+    xTaskCreate(config_task, "config_task", 4096, NULL, 5, (TaskHandle_t *)&config_task_handle);
 
     ESP_ERROR_CHECK(tft_backlight_init());
-    init_led();
     ESP_ERROR_CHECK(dht20_init());
     ESP_ERROR_CHECK(init_sensor_logger());
 

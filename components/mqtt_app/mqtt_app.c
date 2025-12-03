@@ -12,6 +12,7 @@
 #include "mqtt_app.h"
 #include "shared.h"
 #include "mqtt_service.h" // NOVO: Incluir o serviço
+#include "led.h"
 
 static const char *TAG = "mqtt_app";
 
@@ -26,7 +27,6 @@ extern volatile global_data_t global_data;
 static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data)
 {
     esp_mqtt_event_handle_t event = event_data;
-    // esp_mqtt_client_handle_t client = event->client; // Não mais necessário
 
     switch ((esp_mqtt_event_id_t)event_id) {
     case MQTT_EVENT_CONNECTED:
@@ -38,7 +38,8 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
     case MQTT_EVENT_DISCONNECTED:
         ESP_LOGW(TAG, "MQTT Desconectado! Notificando serviço...");
         // Notifica o serviço para parar de tentar publicar e apenas enfileirar
-        mqtt_service_set_disconnected(); 
+        mqtt_service_set_disconnected();
+        led_report_state(LED_STATE_ERROR);
         break;
 
     case MQTT_EVENT_ERROR:
@@ -46,6 +47,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
         if (event->error_handle->error_type == MQTT_ERROR_TYPE_TCP_TRANSPORT) {
             ESP_LOGE(TAG, "Erro Transport: %s", strerror(event->error_handle->esp_transport_sock_errno));
         }
+        led_report_state(LED_STATE_ERROR);
         break;
     
     default:
@@ -59,6 +61,9 @@ esp_err_t mqtt_app_start(void)
         .broker = {
             .address.uri = CONFIG_BROKER_URI,
             .verification.certificate = (const char *)server_cert_pem_start
+        },
+        .session = {
+            .keepalive = 5,
         },
     };
 
