@@ -103,17 +103,20 @@ void tft_draw_image(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint16
    ========================================================================== */
 static void tft_graph_task(void *pvParameters) {
     
-    // Variáveis para detetar mudança de estado
+    // 1. ESPERA DE ESTABILIZAÇÃO
+    vTaskDelay(pdMS_TO_TICKS(500));
+
+    // 2. FORÇA O DESENHO NA PRIMEIRA VOLTA
     bool current_mode = show_image_mode;
-    bool last_mode = !current_mode; // Força update inicial
+    bool last_mode = !current_mode; 
 
     while (1) {
+        // Atualiza a leitura do modo
         current_mode = show_image_mode;
 
-        // 1. LÓGICA DE MUDANÇA DE ECRÃ (Só corre quando mudas de vista)
+        // 3. LÓGICA DE MUDANÇA DE ECRÃ (Prioridade Máxima)
         if (current_mode != last_mode) {
             
-            // Limpa o ecrã inteiro (Preto)
             tft_fill_screen(TFT_BLACK);
 
             if (current_mode == false) {
@@ -121,40 +124,43 @@ static void tft_graph_task(void *pvParameters) {
                 graph_draw_axes();
             } else {
                 // --- MODO IMAGEM ---
-                // Calcular posição para centrar (Ecrã 160x80)
                 int x_pos = (160 - logo_width) / 2;
                 int y_pos = (80 - logo_height) / 2;
-                
-                // Proteção simples
                 if (x_pos < 0) x_pos = 0;
                 if (y_pos < 0) y_pos = 0;
-
-                // Desenha a imagem UMA VEZ ao entrar no modo
                 tft_draw_image(x_pos, y_pos, logo_width, logo_height, logo_data);
             }
 
             last_mode = current_mode;
+            
+            // Se mudou de ecrã, não queremos esperar 1 segundo! 
+            // Queremos processar o próximo estado imediatamente.
+            continue; 
         }
 
-        // 2. ATUALIZAÇÃO CONTÍNUA (Só necessária no gráfico)
+        // 4. ATUALIZAÇÃO CONTÍNUA (Só no gráfico)
         if (current_mode == false) {
-            // Se estamos no GRÁFICO, atualizamos os pontos e o texto em baixo
             float t = global_data.temperature;
             float h = global_data.humidity;
 
             graph_plot_point(t, h);
 
-            // Barra de Status em baixo
+            // Barra de Status
             tft_fill_rect(0, 65, 160, 15, TFT_BLACK); 
             tft_write(2, 68, (char*)global_data.status_msg, TFT_WHITE, TFT_BLACK, 1);
-        } 
-        else {
-            // Se estamos na IMAGEM, não precisamos de fazer nada no loop
-            // (A imagem é estática). Poupa CPU.
         }
 
-        // Velocidade de atualização
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        // 5. SMART DELAY (A Correção do Lag)
+        // Em vez de dormir 1000ms seguidos, dormimos 10x 100ms.
+        // Se alguém clicar no botão a meio, saímos imediatamente.
+        for (int i = 0; i < 10; i++) {
+            vTaskDelay(pdMS_TO_TICKS(100)); // Espera 100ms
+            
+            // Verifica se o botão foi pressionado AGORA
+            if (show_image_mode != last_mode) {
+                break; // Sai do loop de espera imediatamente!
+            }
+        }
     }
 }
 
