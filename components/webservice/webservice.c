@@ -1,26 +1,26 @@
 #include "webservice.h"
+
 #include <stdlib.h>
-#include <sys/param.h>
 #include <string.h>
+#include <sys/param.h>
+
 #include "cJSON.h"
+#include "esp_app_format.h"
 #include "esp_chip_info.h"
 #include "esp_https_server.h"
 #include "esp_log.h"
+#include "esp_mac.h"
+#include "esp_ota_ops.h"
+#include "esp_system.h"
 #include "esp_timer.h"
+#include "esp_wifi.h"
 #include "sdkconfig.h"
 #include "sdservice.h"
-#include "shared.h"  // LÊ TUDO DAQUI
-
-#include "esp_ota_ops.h"
-#include "esp_app_format.h"
-#include "esp_mac.h"
-
-// REMOVIDO: esp_wifi.h, esp_netif.h (Já não precisamos deles aqui!)
+#include "shared.h"
 
 static const char* TAG = "webserver";
 #define SCRATCH_BUFSIZE 2048
 
-// ... (Defines, Certs e variáveis externas mantêm-se iguais) ...
 #ifndef CONFIG_WEB_SERVER_STACK_SIZE
 #define CONFIG_WEB_SERVER_STACK_SIZE 8192
 #endif
@@ -36,6 +36,9 @@ extern const unsigned char prvtkey_pem_end[] asm("_binary_prvtkey_pem_end");
 extern volatile global_data_t global_data;
 extern volatile TaskHandle_t config_task_handle;
 
+/* ==========================================================================
+   HANDLER API: System Info (JSON)
+   ========================================================================== */
 static esp_err_t system_info_get_handler(httpd_req_t* req) {
     esp_chip_info_t chip_info;
     esp_chip_info(&chip_info);
@@ -47,16 +50,14 @@ static esp_err_t system_info_get_handler(httpd_req_t* req) {
     cJSON_AddNumberToObject(root, "uptime", esp_timer_get_time() / 1000000);
     cJSON_AddNumberToObject(root, "total_heap", total_heap);
     cJSON_AddNumberToObject(root, "used_heap", total_heap - free_heap);
-    
-    // --- LEITURA DA MEMÓRIA PARTILHADA ---
-    
-    // Sensores
+
+    // Sensors
     cJSON_AddNumberToObject(root, "temperatura", global_data.temperature);
     cJSON_AddNumberToObject(root, "humidade", global_data.humidity);
     cJSON_AddStringToObject(root, "status_msg", (char*)global_data.status_msg);
     cJSON_AddNumberToObject(root, "sensor_period", global_data.sensor_period_s);
 
-    // Cartão SD
+    // SD Card
     cJSON_AddBoolToObject(root, "sd_mounted", global_data.sd_mounted);
     cJSON_AddNumberToObject(root, "sd_free_mb", global_data.sd_free_mb);
     cJSON_AddNumberToObject(root, "sd_total_mb", global_data.sd_total_mb);
@@ -68,22 +69,32 @@ static esp_err_t system_info_get_handler(httpd_req_t* req) {
     cJSON_AddNumberToObject(root, "mqtt_errors", global_data.mqtt_error_count);
     cJSON_AddNumberToObject(root, "mqtt_queue", global_data.mqtt_queue_depth);
 
-    // Rede (Agora lido da global_data, não da API Netif!)
+    // Network (Read from global_data)
     cJSON_AddStringToObject(root, "ip_sta", (char*)global_data.wifi_sta_ip);
     cJSON_AddStringToObject(root, "ip_ap", (char*)global_data.wifi_ap_ip);
     cJSON_AddNumberToObject(root, "ap_clients", global_data.wifi_ap_clients);
     cJSON_AddNumberToObject(root, "wifi_rssi", global_data.wifi_rssi);
 
-    // Info Firmware & UID (Isto é estático, pode ficar aqui)
-    const esp_app_desc_t *app = esp_app_get_description();
+    // Firmware Info & UID
+    const esp_app_desc_t* app = esp_app_get_description();
     cJSON_AddStringToObject(root, "firmware_ver", app->version);
     cJSON_AddStringToObject(root, "project_name", app->project_name);
-    uint8_t mac[6]; char mac_str[18];
+
+    uint8_t mac[6];
+    char mac_str[18];
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
-    snprintf(mac_str, 18, "%02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    snprintf(mac_str,
+             18,
+             "%02X:%02X:%02X:%02X:%02X:%02X",
+             mac[0],
+             mac[1],
+             mac[2],
+             mac[3],
+             mac[4],
+             mac[5]);
     cJSON_AddStringToObject(root, "uid", mac_str);
 
-    // Envio
+    // Send
     const char* json_res = cJSON_PrintUnformatted(root);
     httpd_resp_set_type(req, "application/json");
     httpd_resp_send(req, json_res, strlen(json_res));
@@ -92,8 +103,9 @@ static esp_err_t system_info_get_handler(httpd_req_t* req) {
     return ESP_OK;
 }
 
-// ... (Funções file_get_handler, data_post_handler, start_webserver mantêm-se iguais) ...
-// Copie o resto do webservice.c da versão anterior
+/* ==========================================================================
+   HANDLER GET: Static Files
+   ========================================================================== */
 static esp_err_t file_get_handler(httpd_req_t* req) {
     char filepath[CONFIG_HTTPD_MAX_URI_LEN + 32];
     bool is_config_request = false;
@@ -110,6 +122,7 @@ static esp_err_t file_get_handler(httpd_req_t* req) {
     sd_file_handle_t file_handle;
     sd_status_t status = sd_open_read_sync(filepath, &file_handle);
 
+    // Fallback to default if user config missing
     if (status != SD_STATUS_OK && is_config_request) {
         snprintf(filepath, sizeof(filepath), "/sdcard/default_config.json");
         status = sd_open_read_sync(filepath, &file_handle);
@@ -120,13 +133,19 @@ static esp_err_t file_get_handler(httpd_req_t* req) {
         return ESP_FAIL;
     }
 
-    const char* type = "text/plain";  
-    if (strstr(filepath, ".html")) type = "text/html";
-    else if (strstr(filepath, ".css")) type = "text/css";
-    else if (strstr(filepath, ".js")) type = "application/javascript";
-    else if (strstr(filepath, ".json")) type = "application/json";
-    else if (strstr(filepath, ".png")) type = "image/png";
-    else if (strstr(filepath, ".ico")) type = "image/x-icon";
+    const char* type = "text/plain";
+    if (strstr(filepath, ".html"))
+        type = "text/html";
+    else if (strstr(filepath, ".css"))
+        type = "text/css";
+    else if (strstr(filepath, ".js"))
+        type = "application/javascript";
+    else if (strstr(filepath, ".json"))
+        type = "application/json";
+    else if (strstr(filepath, ".png"))
+        type = "image/png";
+    else if (strstr(filepath, ".ico"))
+        type = "image/x-icon";
 
     httpd_resp_set_type(req, type);
 
@@ -139,7 +158,8 @@ static esp_err_t file_get_handler(httpd_req_t* req) {
 
     size_t bytes_read = 0;
     do {
-        status = sd_read_chunk_sync(file_handle, chunk, SCRATCH_BUFSIZE, &bytes_read);
+        status = sd_read_chunk_sync(
+            file_handle, chunk, SCRATCH_BUFSIZE, &bytes_read);
         if (status == SD_STATUS_OK && bytes_read > 0) {
             if (httpd_resp_send_chunk(req, chunk, bytes_read) != ESP_OK) {
                 sd_close_sync(file_handle);
@@ -151,10 +171,13 @@ static esp_err_t file_get_handler(httpd_req_t* req) {
 
     sd_close_sync(file_handle);
     free(chunk);
-    httpd_resp_send_chunk(req, NULL, 0); 
+    httpd_resp_send_chunk(req, NULL, 0);
     return ESP_OK;
 }
 
+/* ==========================================================================
+   HANDLER POST: Save Config (Smart Restart Logic)
+   ========================================================================== */
 static esp_err_t data_post_handler(httpd_req_t* req) {
     if (req->content_len > CONFIG_WEB_SERVER_MAX_UPLOAD_SIZE) {
         httpd_resp_send_500(req);
@@ -174,26 +197,71 @@ static esp_err_t data_post_handler(httpd_req_t* req) {
     }
     buf[ret] = '\0';
 
+    // --- SMART LOGIC: Check if we really need to restart ---
+    bool needs_restart = false;
+
+    cJSON* root = cJSON_Parse(buf);
+    if (root) {
+        cJSON* new_ssid = cJSON_GetObjectItem(root, "wifi_ssid");
+        cJSON* new_pass = cJSON_GetObjectItem(root, "wifi_pass");
+
+        // Get current Wi-Fi config from driver RAM
+        wifi_config_t current_conf;
+        esp_err_t conf_err = esp_wifi_get_config(WIFI_IF_STA, &current_conf);
+
+        if (conf_err == ESP_OK && new_ssid && cJSON_IsString(new_ssid)) {
+            // Compare SSID
+            if (strcmp(new_ssid->valuestring, (char*)current_conf.sta.ssid) !=
+                0) {
+                ESP_LOGW(TAG, "SSID changed. Restart required.");
+                needs_restart = true;
+            }
+            // Compare Password (only if new one is provided)
+            if (!needs_restart && new_pass && cJSON_IsString(new_pass) &&
+                strlen(new_pass->valuestring) > 0) {
+                if (strcmp(new_pass->valuestring,
+                           (char*)current_conf.sta.password) != 0) {
+                    ESP_LOGW(TAG, "Password changed. Restart required.");
+                    needs_restart = true;
+                }
+            }
+        }
+        cJSON_Delete(root);
+    }
+
+    // --- Write to SD Card (Always happens) ---
     sd_response_t resp;
     sd_status_t st = sd_write_file_sync(
         "/sdcard/www/config.json", buf, ret, false, pdMS_TO_TICKS(2000), &resp);
 
-    if (config_task_handle != NULL) {
-        xTaskNotifyGive(config_task_handle);
-    }
-
     free(buf);
 
-    if (st == SD_STATUS_OK) {
-        httpd_resp_send(req, "Salvo com sucesso", HTTPD_RESP_USE_STRLEN);
-        esp_restart();
-        return ESP_OK;
-    } else {
+    if (st != SD_STATUS_OK) {
         httpd_resp_send_500(req);
         return ESP_FAIL;
     }
+
+    // --- Action based on Logic ---
+    if (needs_restart) {
+        // Case A: Critical Wi-Fi change -> Reboot
+        httpd_resp_send(
+            req, "Wi-Fi changed. Restarting...", HTTPD_RESP_USE_STRLEN);
+        vTaskDelay(pdMS_TO_TICKS(500));
+        esp_restart();
+    } else {
+        // Case B: Simple parameter change -> Hot Reload
+        if (config_task_handle != NULL) {
+            xTaskNotifyGive(config_task_handle);
+        }
+        httpd_resp_send(req, "Saved (Hot Reload)", HTTPD_RESP_USE_STRLEN);
+    }
+
+    return ESP_OK;
 }
 
+/* ==========================================================================
+   SERVER INIT
+   ========================================================================== */
 httpd_handle_t start_webserver(void) {
     httpd_handle_t server = NULL;
     httpd_ssl_config_t config = HTTPD_SSL_CONFIG_DEFAULT();
@@ -206,16 +274,25 @@ httpd_handle_t start_webserver(void) {
     config.httpd.uri_match_fn = httpd_uri_match_wildcard;
 
     if (httpd_ssl_start(&server, &config) == ESP_OK) {
-        httpd_uri_t system_uri = {.uri = "/api/system", .method = HTTP_GET, .handler = system_info_get_handler, .user_ctx = NULL};
+        httpd_uri_t system_uri = {.uri = "/api/system",
+                                  .method = HTTP_GET,
+                                  .handler = system_info_get_handler,
+                                  .user_ctx = NULL};
         httpd_register_uri_handler(server, &system_uri);
 
-        httpd_uri_t post_uri = {.uri = "/save", .method = HTTP_POST, .handler = data_post_handler, .user_ctx = NULL};
+        httpd_uri_t post_uri = {.uri = "/save",
+                                .method = HTTP_POST,
+                                .handler = data_post_handler,
+                                .user_ctx = NULL};
         httpd_register_uri_handler(server, &post_uri);
 
-        httpd_uri_t get_uri = {.uri = "/*", .method = HTTP_GET, .handler = file_get_handler, .user_ctx = NULL};
+        httpd_uri_t get_uri = {.uri = "/*",
+                               .method = HTTP_GET,
+                               .handler = file_get_handler,
+                               .user_ctx = NULL};
         httpd_register_uri_handler(server, &get_uri);
 
-        ESP_LOGI(TAG, "HTTPS Server iniciado!");
+        ESP_LOGI(TAG, "HTTPS Server Started!");
         return server;
     }
     return NULL;

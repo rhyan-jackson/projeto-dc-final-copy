@@ -9,5 +9,6 @@ idf_component_register(
         esp_timer
         vfs
         app_update
+        esp_wifi
     EMBED_TXTFILES "certs/cacert.pem" "certs/prvtkey.pem"
 )
