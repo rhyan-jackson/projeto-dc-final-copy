@@ -1,6 +1,4 @@
 {
-    "wifi_ssid": "",
-    "wifi_pass": "",
-    "nome_dispositivo": "ESP32-Vigilante",
-    "sensor_period_s": 60
+    "nome_dispositivo": "Amigos Engenheiros ESP32",
+    "sensor_period_s": 20
 }

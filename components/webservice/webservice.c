@@ -5,6 +5,7 @@
 #include <sys/param.h>
 
 #include "cJSON.h"
+#include "cryptoservice.h"
 #include "esp_app_format.h"
 #include "esp_chip_info.h"
 #include "esp_https_server.h"
@@ -176,82 +177,155 @@ static esp_err_t file_get_handler(httpd_req_t* req) {
 }
 
 /* ==========================================================================
-   HANDLER POST: Save Config (Smart Restart Logic)
+   HANDLER POST: Save Config (Com Lógica de Merge)
    ========================================================================== */
 static esp_err_t data_post_handler(httpd_req_t* req) {
+    // 1. Receber dados do Browser (Upload)
     if (req->content_len > CONFIG_WEB_SERVER_MAX_UPLOAD_SIZE) {
         httpd_resp_send_500(req);
         return ESP_FAIL;
     }
 
-    char* buf = malloc(req->content_len + 1);
-    if (!buf) {
+    char* upload_buf = malloc(req->content_len + 1);
+    if (!upload_buf) {
         httpd_resp_send_500(req);
         return ESP_FAIL;
     }
 
-    int ret = httpd_req_recv(req, buf, req->content_len);
+    int ret = httpd_req_recv(req, upload_buf, req->content_len);
     if (ret <= 0) {
-        free(buf);
+        free(upload_buf);
         return ESP_FAIL;
     }
-    buf[ret] = '\0';
+    upload_buf[ret] = '\0';
 
-    // --- SMART LOGIC: Check if we really need to restart ---
-    bool needs_restart = false;
+    cJSON* json_incoming = cJSON_Parse(upload_buf);
+    free(upload_buf);  // Já temos o objeto JSON, libera buffer bruto
 
-    cJSON* root = cJSON_Parse(buf);
-    if (root) {
-        cJSON* new_ssid = cJSON_GetObjectItem(root, "wifi_ssid");
-        cJSON* new_pass = cJSON_GetObjectItem(root, "wifi_pass");
-
-        // Get current Wi-Fi config from driver RAM
-        wifi_config_t current_conf;
-        esp_err_t conf_err = esp_wifi_get_config(WIFI_IF_STA, &current_conf);
-
-        if (conf_err == ESP_OK && new_ssid && cJSON_IsString(new_ssid)) {
-            // Compare SSID
-            if (strcmp(new_ssid->valuestring, (char*)current_conf.sta.ssid) !=
-                0) {
-                ESP_LOGW(TAG, "SSID changed. Restart required.");
-                needs_restart = true;
-            }
-            // Compare Password (only if new one is provided)
-            if (!needs_restart && new_pass && cJSON_IsString(new_pass) &&
-                strlen(new_pass->valuestring) > 0) {
-                if (strcmp(new_pass->valuestring,
-                           (char*)current_conf.sta.password) != 0) {
-                    ESP_LOGW(TAG, "Password changed. Restart required.");
-                    needs_restart = true;
-                }
-            }
-        }
-        cJSON_Delete(root);
-    }
-
-    // --- Write to SD Card (Always happens) ---
-    sd_response_t resp;
-    sd_status_t st = sd_write_file_sync(
-        "/sdcard/www/config.json", buf, ret, false, pdMS_TO_TICKS(2000), &resp);
-
-    free(buf);
-
-    if (st != SD_STATUS_OK) {
+    if (!json_incoming) {
         httpd_resp_send_500(req);
         return ESP_FAIL;
     }
 
-    // --- Action based on Logic ---
+    // 2. Carregar Configuração Atual do SD (para não perder o que já existe)
+    cJSON* json_current = NULL;
+    char* sd_buf = malloc(2048);  // Buffer temporário para leitura
+    if (sd_buf) {
+        if (sd_read_json_sync("/sdcard/www/config.json",
+                              sd_buf,
+                              2048,
+                              pdMS_TO_TICKS(1000),
+                              &json_current) != SD_STATUS_OK) {
+            // Se não existe arquivo anterior, cria um novo vazio para começar
+            json_current = cJSON_CreateObject();
+        }
+        free(sd_buf);
+    } else {
+        // Falha de memória grave
+        cJSON_Delete(json_incoming);
+        httpd_resp_send_500(req);
+        return ESP_FAIL;
+    }
+
+    // 3. Lógica de MERGE e CRIPTOGRAFIA
+    bool needs_restart = false;
+    bool config_changed = false;
+
+    // --- A. Atualiza SSID ---
+    cJSON* new_ssid = cJSON_GetObjectItem(json_incoming, "wifi_ssid");
+    if (cJSON_IsString(new_ssid)) {
+        // Verifica se mudou em relação ao atual no disco
+        cJSON* old_ssid = cJSON_GetObjectItem(json_current, "wifi_ssid");
+        if (!old_ssid ||
+            strcmp(new_ssid->valuestring, old_ssid->valuestring) != 0) {
+            cJSON_ReplaceItemInObject(
+                json_current, "wifi_ssid", cJSON_Duplicate(new_ssid, true));
+            if (!old_ssid)
+                cJSON_AddStringToObject(
+                    json_current,
+                    "wifi_ssid",
+                    new_ssid->valuestring);  // Caso replace falhe se não existe
+            needs_restart = true;
+            config_changed = true;
+        }
+    }
+
+    // --- B. Atualiza Senha (COM CRIPTOGRAFIA) ---
+    cJSON* new_pass = cJSON_GetObjectItem(json_incoming, "wifi_pass");
+    // Só processa se o usuário digitou algo (string não vazia)
+    if (cJSON_IsString(new_pass) && strlen(new_pass->valuestring) > 0) {
+        uint8_t iv[16];
+        uint8_t enc_pass[128];
+        char iv_hex[33];
+        char pass_hex[257];
+
+        // Cifra
+        crypto_generate_iv(iv);
+        int len = crypto_aes_encrypt(iv,
+                                     (uint8_t*)new_pass->valuestring,
+                                     strlen(new_pass->valuestring),
+                                     enc_pass,
+                                     sizeof(enc_pass));
+
+        if (len > 0) {
+            crypto_bytes_to_hex(iv, 16, iv_hex);
+            crypto_bytes_to_hex(enc_pass, len, pass_hex);
+
+            // Remove campos antigos (se houver)
+            if (cJSON_HasObjectItem(json_current, "wifi_pass"))
+                cJSON_DeleteItemFromObject(json_current, "wifi_pass");
+            if (cJSON_HasObjectItem(json_current, "wifi_iv"))
+                cJSON_DeleteItemFromObject(json_current, "wifi_iv");
+            if (cJSON_HasObjectItem(json_current, "wifi_pass_enc"))
+                cJSON_DeleteItemFromObject(json_current, "wifi_pass_enc");
+
+            // Adiciona novos
+            cJSON_AddStringToObject(json_current, "wifi_iv", iv_hex);
+            cJSON_AddStringToObject(json_current, "wifi_pass_enc", pass_hex);
+
+            needs_restart = true;
+            config_changed = true;
+        }
+    }
+    // NOTA: Se new_pass for vazio, NÃO fazemos nada. Mantemos o "wifi_pass_enc"
+    // que já estava no json_current.
+
+    // --- C. Atualiza Outros Campos (Ex: Período) ---
+    cJSON* new_period = cJSON_GetObjectItem(json_incoming, "sensor_period_s");
+    if (cJSON_IsNumber(new_period)) {
+        // Remove anterior e põe novo (mais fácil que replace para number)
+        if (cJSON_HasObjectItem(json_current, "sensor_period_s"))
+            cJSON_DeleteItemFromObject(json_current, "sensor_period_s");
+        cJSON_AddNumberToObject(
+            json_current, "sensor_period_s", new_period->valuedouble);
+        config_changed = true;
+    }
+
+    // 4. Salvar no Disco (Apenas se houve mudança)
+    if (config_changed || needs_restart) {
+        char* final_json_str = cJSON_PrintUnformatted(json_current);
+        sd_write_file_sync("/sdcard/www/config.json",
+                           final_json_str,
+                           strlen(final_json_str),
+                           false,
+                           pdMS_TO_TICKS(2000),
+                           NULL);
+        free(final_json_str);
+    }
+
+    // Limpeza
+    cJSON_Delete(json_incoming);
+    cJSON_Delete(json_current);
+
+    // 5. Resposta ao Cliente
     if (needs_restart) {
-        // Case A: Critical Wi-Fi change -> Reboot
         httpd_resp_send(
-            req, "Wi-Fi changed. Restarting...", HTTPD_RESP_USE_STRLEN);
+            req, "Config Saved (Restarting...)", HTTPD_RESP_USE_STRLEN);
         vTaskDelay(pdMS_TO_TICKS(500));
         esp_restart();
     } else {
-        // Case B: Simple parameter change -> Hot Reload
-        if (config_task_handle != NULL) {
-            xTaskNotifyGive(config_task_handle);
+        if (config_changed && config_task_handle != NULL) {
+            xTaskNotifyGive(config_task_handle);  // Hot Reload
         }
         httpd_resp_send(req, "Saved (Hot Reload)", HTTPD_RESP_USE_STRLEN);
     }
