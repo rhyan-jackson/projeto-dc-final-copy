@@ -242,7 +242,12 @@ void app_main(void) {
     // Create the task responsible for future reloads
     xTaskCreate(config_task, "config_task", 4096, NULL, 5, (TaskHandle_t *)&config_task_handle);
 
-    ESP_ERROR_CHECK(tft_backlight_init());
+    // Inicializa tudo (Display + Backlight)
+    ESP_ERROR_CHECK(tft_init());
+
+    // Limpa tela (preto)
+    tft_fill_screen(TFT_BLACK);
+
     ESP_ERROR_CHECK(dht20_init());
     ESP_ERROR_CHECK(init_sensor_logger());
 
