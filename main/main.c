@@ -2,7 +2,7 @@
 #include <string.h>
 
 #include "cJSON.h"
-#include "cryptoservice"
+#include "cryptoservice.h"
 #include "dht20.h"
 #include "esp_log.h"
 #include "esp_netif.h"
@@ -126,173 +126,168 @@ static bool process_config_file(char* ssid_out,
                          "Usando senha Wi-Fi em texto plano (Inseguro).");
             }
         }
-
-        // Cleanup
-        cJSON_Delete(root);
-        free(json_buf);
-
-        // Returns true if file read was successful
-        return true;
     }
 
-    /* ==========================================================================
-       TASK: Runtime Configuration
-       Waits for WebServer notification -> Reloads Globals -> Sleeps
-       ==========================================================================
-     */
-    static void config_task(void* pvParameters) {
-        (void)pvParameters;
+    // --- CLEANUP ---
+    // Importante: Liberar memória em TODOS os casos (Boot ou Runtime)
+    cJSON_Delete(root);
+    free(json_buf);
 
-        while (1) {
-            // Wait indefinitely for WebServer notification (Save button)
-            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-            ESP_LOGI(TAG_CONFIG, "Reloading configuration (Runtime)...");
+    return true;
+} 
 
-            // CALL SHARED LOGIC: Pass NULL because we don't need SSID/Pass at
-            // runtime We only want to update global_data.sensor_period_s
-            if (process_config_file(NULL, 0, NULL, 0)) {
-                ESP_LOGI(TAG_CONFIG,
-                         "Reload Complete. New Period: %d s",
-                         global_data.sensor_period_s);
-            }
+/* ==========================================================================
+   TASK: Runtime Configuration
+   Waits for WebServer notification -> Reloads Globals -> Sleeps
+   ==========================================================================
+ */
+static void config_task(void* pvParameters) {
+    (void)pvParameters;
+
+    while (1) {
+        // Wait indefinitely for WebServer notification (Save button)
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        ESP_LOGI(TAG_CONFIG, "Reloading configuration (Runtime)...");
+
+        // CALL SHARED LOGIC: Pass NULL because we don't need SSID/Pass at
+        // runtime We only want to update global_data.sensor_period_s
+        if (process_config_file(NULL, 0, NULL, 0)) {
+            ESP_LOGI(TAG_CONFIG,
+                     "Reload Complete. New Period: %d s",
+                     global_data.sensor_period_s);
         }
     }
+}
 
-    /* ==========================================================================
-       MAIN APPLICATION
-       ==========================================================================
-     */
-    void app_main(void) {
-        ESP_ERROR_CHECK(init_led());
+/* ==========================================================================
+   MAIN APPLICATION
+   ==========================================================================
+ */
+void app_main(void) {
+    ESP_ERROR_CHECK(init_led());
 
-        // Desativa logs informativos do Wi-Fi, mostrando apenas Avisos e Erros
-        esp_log_level_set("wifi", ESP_LOG_WARN);
+    // Desativa logs informativos do Wi-Fi, mostrando apenas Avisos e Erros
+    esp_log_level_set("wifi", ESP_LOG_WARN);
 
-        // Desativar logs chatos de handshake TLS e TCP/IP que aparecem no
-        // seu log
-        esp_log_level_set("esp_https_server", ESP_LOG_WARN);
-        esp_log_level_set("esp_netif_lwip", ESP_LOG_WARN);
+    // Desativar logs chatos de handshake TLS e TCP/IP que aparecem no
+    // seu log
+    esp_log_level_set("esp_https_server", ESP_LOG_WARN);
+    esp_log_level_set("esp_netif_lwip", ESP_LOG_WARN);
 
-        // 1. Initialize Globals
-        global_data.sensor_period_s = 60;
-        global_data.temperature = 0.0f;
-        global_data.humidity = 0.0f;
-        snprintf((char*)global_data.status_msg,
-                 sizeof(global_data.status_msg),
-                 "Booting...");
+    // 1. Initialize Globals
+    global_data.sensor_period_s = 60;
+    global_data.temperature = 0.0f;
+    global_data.humidity = 0.0f;
+    snprintf((char*)global_data.status_msg,
+             sizeof(global_data.status_msg),
+             "Booting...");
 
-        // 2. Foundation Init
-        ESP_ERROR_CHECK(nvs_flash_init());
+    // 2. Foundation Init
+    ESP_ERROR_CHECK(nvs_flash_init());
 
-        ESP_LOGI(TAG, "Starting SD Service...");
-        if (sd_service_init() != ESP_OK) {
-            ESP_LOGE(TAG, "SD Service Failed. Restarting...");
-            esp_restart();
-        }
-        vTaskDelay(pdMS_TO_TICKS(200));  // Stabilization delay
+    ESP_LOGI(TAG, "Starting SD Service...");
+    if (sd_service_init() != ESP_OK) {
+        ESP_LOGE(TAG, "SD Service Failed. Restarting...");
+        esp_restart();
+    }
+    vTaskDelay(pdMS_TO_TICKS(200));  // Stabilization delay
 
-        // ----------------------------------------------------------------
-        // CONFIGURATION & WI-FI PHASE
-        // ----------------------------------------------------------------
-        char ssid[33] = {0};
-        char pass[65] = {0};
-        bool online = false;
+    // ----------------------------------------------------------------
+    // CONFIGURATION & WI-FI PHASE
+    // ----------------------------------------------------------------
+    char ssid[33] = {0};
+    char pass[65] = {0};
+    bool online = false;
 
-        ESP_LOGI(TAG, "Processing Configuration...");
+    ESP_LOGI(TAG, "Processing Configuration...");
 
-        // CALL SHARED LOGIC: Pass buffers because we NEED credentials now
-        // (Boot)
-        if (process_config_file(ssid, sizeof(ssid), pass, sizeof(pass))) {
-            // If we got an SSID from the JSON, try to connect
-            if (strlen(ssid) > 0) {
-                snprintf((char*)global_data.status_msg,
-                         sizeof(global_data.status_msg),
-                         "Connecting: %s",
-                         ssid);
-                ESP_LOGI(TAG, "Config loaded. Connecting to %s...", ssid);
-
-                // This function blocks until Connected or Failed (3 retries)
-                if (wifi_init_sta(ssid, pass) == ESP_OK) {
-                    online = true;
-                    snprintf((char*)global_data.status_msg,
-                             sizeof(global_data.status_msg),
-                             "Online: %s",
-                             ssid);
-                    ESP_LOGI(TAG, "Wi-Fi Connected!");
-                } else {
-                    ESP_LOGW(TAG, "Wi-Fi Connection Failed.");
-                }
-            } else {
-                ESP_LOGW(TAG, "No SSID in config file.");
-            }
-        }
-
-        // Fallback logic
-        if (!online) {
+    // CALL SHARED LOGIC: Pass buffers because we NEED credentials now
+    // (Boot)
+    if (process_config_file(ssid, sizeof(ssid), pass, sizeof(pass))) {
+        // If we got an SSID from the JSON, try to connect
+        if (strlen(ssid) > 0) {
             snprintf((char*)global_data.status_msg,
                      sizeof(global_data.status_msg),
-                     "Mode: AP Config");
-            ESP_LOGI(TAG, "Starting AP Mode...");
-            wifi_init_softap();
-        }
+                     "Connecting: %s",
+                     ssid);
+            ESP_LOGI(TAG, "Config loaded. Connecting to %s...", ssid);
 
-        // ----------------------------------------------------------------
-        // START SERVICES
-        // ----------------------------------------------------------------
-
-        ESP_LOGI(TAG, "Starting Web Server...");
-        if (start_webserver() == NULL) {
-            ESP_LOGE(TAG, "Webserver failed.");
-        } else {
-            // --- COLAR ISTO AQUI ---
-            esp_netif_ip_info_t ip_info;
-            esp_netif_t* netif = NULL;
-
-            // Tenta pegar a interface Station (Online) ou AP (Fallback)
-            if (online) {
-                netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+            // This function blocks until Connected or Failed (3 retries)
+            if (wifi_init_sta(ssid, pass) == ESP_OK) {
+                online = true;
+                snprintf((char*)global_data.status_msg,
+                         sizeof(global_data.status_msg),
+                         "Online: %s",
+                         ssid);
+                ESP_LOGI(TAG, "Wi-Fi Connected!");
             } else {
-                netif = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+                ESP_LOGW(TAG, "Wi-Fi Connection Failed.");
             }
-
-            if (netif) {
-                esp_netif_get_ip_info(netif, &ip_info);
-
-                // Log Bonito no Terminal
-                ESP_LOGI(TAG,
-                         "=================================================");
-                ESP_LOGI(
-                    TAG, " DASHBOARD: https://" IPSTR, IP2STR(&ip_info.ip));
-                ESP_LOGI(TAG,
-                         "=================================================");
-
-                // Atualiza a msg de status global (para o display/sensor)
-                // snprintf((char*)global_data.status_msg,
-                //          sizeof(global_data.status_msg),
-                //          "IP: " IPSTR,
-                //          IP2STR(&ip_info.ip));
-            }
-        }
-
-        // Create the task responsible for future reloads
-        xTaskCreate(config_task,
-                    "config_task",
-                    4096,
-                    NULL,
-                    5,
-                    (TaskHandle_t*)&config_task_handle);
-
-        ESP_ERROR_CHECK(tft_backlight_init());
-        ESP_ERROR_CHECK(dht20_init());
-        ESP_ERROR_CHECK(init_sensor_logger());
-
-        if (online) {
-            mqtt_app_start();
-        }
-
-        ESP_LOGI(TAG, "System Ready.");
-
-        while (1) {
-            vTaskDelay(pdMS_TO_TICKS(1000));
+        } else {
+            ESP_LOGW(TAG, "No SSID in config file.");
         }
     }
+
+    // Fallback logic
+    if (!online) {
+        snprintf((char*)global_data.status_msg,
+                 sizeof(global_data.status_msg),
+                 "Mode: AP Config");
+        ESP_LOGI(TAG, "Starting AP Mode...");
+        wifi_init_softap();
+    }
+
+    // ----------------------------------------------------------------
+    // START SERVICES
+    // ----------------------------------------------------------------
+
+    ESP_LOGI(TAG, "Starting Web Server...");
+    if (start_webserver() == NULL) {
+        ESP_LOGE(TAG, "Webserver failed.");
+    } else {
+        // --- COLAR ISTO AQUI ---
+        esp_netif_ip_info_t ip_info;
+        esp_netif_t* netif = NULL;
+
+        // Tenta pegar a interface Station (Online) ou AP (Fallback)
+        if (online) {
+            netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+        } else {
+            netif = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+        }
+
+        if (netif) {
+            esp_netif_get_ip_info(netif, &ip_info);
+
+            // Log Bonito no Terminal
+            ESP_LOGI(TAG,
+                     "=================================================");
+            ESP_LOGI(
+                TAG, " DASHBOARD: https://" IPSTR, IP2STR(&ip_info.ip));
+            ESP_LOGI(TAG,
+                     "=================================================");
+        }
+    }
+
+    // Create the task responsible for future reloads
+    xTaskCreate(config_task,
+                "config_task",
+                4096,
+                NULL,
+                5,
+                (TaskHandle_t*)&config_task_handle);
+
+    ESP_ERROR_CHECK(tft_backlight_init());
+    ESP_ERROR_CHECK(dht20_init());
+    ESP_ERROR_CHECK(init_sensor_logger());
+
+    if (online) {
+        mqtt_app_start();
+    }
+
+    ESP_LOGI(TAG, "System Ready.");
+
+    while (1) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+}

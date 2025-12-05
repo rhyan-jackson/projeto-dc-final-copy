@@ -11,6 +11,7 @@
 #include "mqtt_service.h"
 #include "sdservice.h"
 #include "shared.h"
+#include "cryptoservice.h"
 
 static const char* TAG = "logger";
 #define SENSOR_LOG_PATH "/sdcard/sensor.log"
