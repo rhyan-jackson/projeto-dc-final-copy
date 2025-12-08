@@ -115,7 +115,7 @@ static void sensor_logger_task(void* pvParameters) {
 
             if (err == ESP_OK) {
                 led_report_state(LED_STATE_TRANSMISSION);
-                vTaskDelay(pdMS_TO_TICKS(100));  // Flash rápido
+                vTaskDelay(pdMS_TO_TICKS(2000));  // Flash rápido
                 led_report_state(LED_STATE_NORMAL);
             } else {
                 ESP_LOGW(TAG, "Falha SD: %s", esp_err_to_name(err));
