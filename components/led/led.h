@@ -37,7 +37,7 @@ esp_err_t init_led(void);
  * @brief Envia uma notificação para a tarefa de controlo do LED.
  * * Esta função é thread-safe e deve ser usada pelas outras tarefas (Main, Sensor, WiFi)
  * para reportar o estado do sistema sem precisarem de saber manipular TaskHandles.
- * * @param state Um dos defines: LED_STATE_NORMAL, LED_STATE_ERROR ou LED_STATE_WIFI
+ * * @param state Um dos defines: LED_STATE_NORMAL, LED_STATE_ERROR ou LED_STATE_TRANSMISSION
  */
 void led_report_state(uint32_t state);
 
@@ -70,6 +70,20 @@ void set_led_static_color(uint8_t r, uint8_t g, uint8_t b);
  * @param period_ms The total duration (in milliseconds) of one blink cycle (ON + OFF time).
  */
 void set_led_blink_color(uint8_t r, uint8_t g, uint8_t b, uint16_t period_ms);
+
+/**
+ * @brief Inicia o efeito arco-íris (Rainbow Mode).
+ * * Esta função suspende a tarefa principal do LED e cria uma tarefa temporária
+ * para gerar o efeito visual.
+ */
+void led_rainbow_start(void);
+
+/**
+ * @brief Para o efeito arco-íris.
+ * * Remove a tarefa do arco-íris, retoma a tarefa principal e restaura
+ * o estado anterior do LED.
+ */
+void led_rainbow_stop(void);
 
 #ifdef __cplusplus
 }

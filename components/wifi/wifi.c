@@ -8,7 +8,7 @@
 #include "lwip/err.h"
 #include "lwip/sys.h"
 #include "led.h"
-#include "shared.h" // NECESSÁRIO
+#include "shared.h"
 
 // Configurações
 #define AP_SSID CONFIG_ESP_WIFI_SSID
@@ -57,6 +57,9 @@ static void event_handler(void* arg, esp_event_base_t event_base, int32_t event_
 
             case WIFI_EVENT_STA_DISCONNECTED:
                 led_report_state(LED_STATE_ERROR);
+                
+                // [GLOBAL UPDATE] Desconectado da estação
+                global_data.wifi_is_station = false; 
                 strcpy((char*)global_data.wifi_sta_ip, "0.0.0.0"); // Limpa IP
                 global_data.wifi_rssi = 0;
 
@@ -92,7 +95,8 @@ static void event_handler(void* arg, esp_event_base_t event_base, int32_t event_
         ip_event_got_ip_t* event = (ip_event_got_ip_t*)event_data;
         ESP_LOGI(TAG, "Conectado! IP:" IPSTR, IP2STR(&event->ip_info.ip));
         
-        // [GLOBAL] Guarda o IP na memória partilhada
+        // [GLOBAL UPDATE] Conectado com sucesso
+        global_data.wifi_is_station = true;
         sprintf((char*)global_data.wifi_sta_ip, IPSTR, IP2STR(&event->ip_info.ip));
         update_rssi();
 
@@ -127,10 +131,21 @@ static void wifi_init_base(void) {
     strcpy((char*)global_data.wifi_ap_ip, "0.0.0.0");
     global_data.wifi_ap_clients = 0;
     global_data.wifi_rssi = 0;
+    
+    // Reseta flags (Isto estava a limpar o teu "true" se corresse depois)
+    global_data.wifi_is_station = false;
+    global_data.wifi_is_softap = false;
 }
 
 esp_err_t wifi_init_sta(const char* ssid, const char* pass) {
-    wifi_init_base();
+    led_rainbow_stop();
+    
+    wifi_init_base(); // 1. Primeiro inicia a base
+    
+    // 2. DEPOIS define o estado (para garantir que não é sobrescrito)
+    global_data.wifi_is_softap = false;
+    global_data.wifi_is_station = false; // Ainda não conectou
+    
     s_retry_num = 0;
     s_wifi_status = WIFI_STATUS_WAITING;
     s_caller_task_handle = xTaskGetCurrentTaskHandle();
@@ -155,8 +170,14 @@ esp_err_t wifi_init_sta(const char* ssid, const char* pass) {
 }
 
 void wifi_init_softap(void) {
-    wifi_init_base();
+    led_rainbow_start();
+    
+    wifi_init_base(); // 1. Primeiro inicia a base
     esp_wifi_stop();
+
+    // 2. DEPOIS define que estamos em AP (Crucial ser depois do init_base)
+    global_data.wifi_is_softap = true;
+    global_data.wifi_is_station = false;
 
     wifi_config_t wifi_config = {
         .ap = {.ssid = AP_SSID, .ssid_len = strlen(AP_SSID), .channel = AP_CHANNEL, .password = AP_PASS, .max_connection = MAX_CONN, .authmode = WIFI_AUTH_WPA2_PSK},
@@ -170,6 +191,5 @@ void wifi_init_softap(void) {
     // Define IP fixo do AP na global
     strcpy((char*)global_data.wifi_ap_ip, "192.168.4.1");
     
-    led_report_state(LED_STATE_NORMAL);
     ESP_LOGI(TAG, "SoftAP iniciado.");
 }

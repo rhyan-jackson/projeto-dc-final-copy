@@ -13,6 +13,9 @@ static const char *TAG = "LED";
 
 // Variável estática: Só este ficheiro a vê. Guarda o ID da tarefa "Ouvinte".
 static TaskHandle_t xLedNotifyTaskHandle = NULL;
+static TaskHandle_t xMainLedTaskHandle = NULL;   // NOVO: Handle da tarefa principal
+static TaskHandle_t xRainbowTaskHandle = NULL;   // NOVO: Handle da tarefa Rainbow
+
 static led_strip_handle_t led_strip;
 
 typedef struct {
@@ -64,6 +67,47 @@ void led_task (void *arg) {
     }
 }
 
+void led_rainbow(void *arg) {
+    // Cores do arco-íris (R, G, B)
+    // Podes adicionar mais passos para ser mais suave
+    while (1) {
+        // Vermelho
+        led_strip_set_pixel(led_strip, 0, 16, 0, 0);
+        led_strip_refresh(led_strip);
+        vTaskDelay(pdMS_TO_TICKS(750));
+
+        // Laranja (aprox)
+        led_strip_set_pixel(led_strip, 0, 16, 7, 0);
+        led_strip_refresh(led_strip);
+        vTaskDelay(pdMS_TO_TICKS(750));
+
+        // Amarelo
+        led_strip_set_pixel(led_strip, 0, 16, 16, 0);
+        led_strip_refresh(led_strip);
+        vTaskDelay(pdMS_TO_TICKS(750));
+
+        // Verde
+        led_strip_set_pixel(led_strip, 0, 0, 16, 0);
+        led_strip_refresh(led_strip);
+        vTaskDelay(pdMS_TO_TICKS(750));
+
+        // Azul
+        led_strip_set_pixel(led_strip, 0, 0, 0, 16);
+        led_strip_refresh(led_strip);
+        vTaskDelay(pdMS_TO_TICKS(750));
+
+        // Roxo/Indigo
+        led_strip_set_pixel(led_strip, 0, 4, 0, 8);
+        led_strip_refresh(led_strip);
+        vTaskDelay(pdMS_TO_TICKS(750));
+
+        // Violeta
+        led_strip_set_pixel(led_strip, 0, 9, 0, 13);
+        led_strip_refresh(led_strip);
+        vTaskDelay(pdMS_TO_TICKS(750));
+    }
+}
+
 // --- FUNÇÃO PÚBLICA PARA ENVIAR NOTIFICAÇÃO ---
 void led_report_state(uint32_t state) {
     // Verifica se a tarefa existe antes de tentar notificar
@@ -81,7 +125,7 @@ esp_err_t init_led(void)
         .max_leds = 1,
     };
 
-    // Configuration using RMT (WS2812)
+    // Configuração RMT (WS2812)
     led_strip_rmt_config_t rmt_config = {
         .resolution_hz = 10 * 1000 * 1000, // 10 MHz
         .flags.with_dma = false,
@@ -99,7 +143,10 @@ esp_err_t init_led(void)
         return ret;
     }
 
-    xTaskCreate(led_task, "led_task", 2048, NULL, 5, NULL);
+    // --- CORREÇÃO AQUI ---
+    // Passamos o endereço de &xMainLedTaskHandle em vez de NULL.
+    // Isto permite que o led_rainbow_start consiga suspender esta tarefa depois.
+    xTaskCreate(led_task, "led_task", 2048, NULL, 5, &xMainLedTaskHandle);
 
     xTaskCreate(vTaskLedControl, "led_ctrl", 2048, NULL, 5, &xLedNotifyTaskHandle);
 
@@ -116,4 +163,42 @@ void set_led_blink_color(uint8_t r, uint8_t g, uint8_t b, uint16_t period_ms) {
     current_color = (rgb) {r, g, b};
     blink_activate = 1;
     period = period_ms;
+}
+
+void led_rainbow_start() {
+    // Se a tarefa já existe, não cria outra
+    if (xRainbowTaskHandle != NULL) {
+        return;
+    }
+
+    ESP_LOGI(TAG, "Iniciando modo Rainbow");
+
+    // 1. Suspende a tarefa normal para ela não interferir no LED
+    if (xMainLedTaskHandle != NULL) {
+        vTaskSuspend(xMainLedTaskHandle);
+    }
+
+    // 2. Cria a tarefa Rainbow e guarda o Handle em xRainbowTaskHandle
+    xTaskCreate(led_rainbow, "led_rainbow", 2048, NULL, 5, &xRainbowTaskHandle);
+}
+
+void led_rainbow_stop() {
+    // Só tenta parar se a tarefa existir
+    if (xRainbowTaskHandle != NULL) {
+        ESP_LOGI(TAG, "Parando modo Rainbow");
+
+        // 1. Apaga a tarefa Rainbow
+        vTaskDelete(xRainbowTaskHandle);
+        xRainbowTaskHandle = NULL; // Marca como NULL para segurança
+
+        // 2. Limpa o LED ou restaura a cor anterior (opcional, mas recomendado)
+        // Aqui forçamos o LED a apagar ou voltar à cor configurada na variável global
+        led_strip_set_pixel(led_strip, 0, current_color.red, current_color.green, current_color.blue);
+        led_strip_refresh(led_strip);
+
+        // 3. Retoma a tarefa normal
+        if (xMainLedTaskHandle != NULL) {
+            vTaskResume(xMainLedTaskHandle);
+        }
+    }
 }

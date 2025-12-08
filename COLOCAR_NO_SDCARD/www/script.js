@@ -32,17 +32,18 @@ async function atualizarSistema() {
             updateText('heap-display', percent + '%');
         }
 
-        // 2. Wi-Fi
+        // 2. Wi-Fi (Station)
         const wifiIp = data.ip_sta || "0.0.0.0";
         updateText('wifi-ip', wifiIp);
         updateText('wifi-rssi', (data.wifi_rssi) ? data.wifi_rssi + ' dBm' : 'N/A');
         
         const wifiBadge = document.getElementById('wifi-badge');
-        if (wifiIp !== "0.0.0.0") {
+        // LÓGICA ATUALIZADA: Usa o flag exato do sistema
+        if (data.wifi_is_station) {
             wifiBadge.innerText = "Ligado";
             wifiBadge.className = "badge badge-success";
         } else {
-            wifiBadge.innerText = "Offline";
+            wifiBadge.innerText = "Desligado";
             wifiBadge.className = "badge badge-danger";
         }
 
@@ -50,15 +51,25 @@ async function atualizarSistema() {
         updateText('ap-ip', data.ip_ap || "--");
         updateText('ap-clients', data.ap_clients !== undefined ? data.ap_clients : 0);
 
+        const apBadge = document.getElementById('ap-badge');
+        // LÓGICA ATUALIZADA: Usa o flag exato do sistema
+        if (apBadge) {
+            if (data.wifi_is_softap) {
+                apBadge.innerText = "Ativo";
+                apBadge.className = "badge badge-success";
+            } else {
+                apBadge.innerText = "Inativo";
+                apBadge.className = "badge badge-secondary"; // Cinzento se inativo
+            }
+        }
+
         // 4. Sensor
         if (data.sensor_period) updateText('sensor-period-display', data.sensor_period + ' s');
         
-        // 5. MQTT (LÓGICA CORRIGIDA)
-        // Atualiza a mensagem de texto genérica
+        // 5. MQTT / Rede
         updateText('sys-msg', data.status_msg || "--");
         
         const mqttBadge = document.getElementById('mqtt-badge');
-        // Usa o booleano que vem do backend
         if (data.mqtt_connected === true) {
              mqttBadge.innerText = "Online";
              mqttBadge.className = "badge badge-success";
