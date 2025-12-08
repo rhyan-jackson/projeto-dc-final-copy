@@ -23,12 +23,13 @@ typedef struct {
     uint32_t mqtt_error_count;
     uint32_t mqtt_queue_depth;
 
-    // --- DADOS DE REDE (NOVO) ---
+    // --- DADOS DE REDE ---
     char wifi_sta_ip[16];      
     char wifi_ap_ip[16];       
     uint32_t wifi_ap_clients;  
     int8_t wifi_rssi;          
-    
+    bool wifi_is_station;
+    bool wifi_is_softap;
 } global_data_t;
 
 #endif

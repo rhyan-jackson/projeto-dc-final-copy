@@ -75,6 +75,8 @@ static esp_err_t system_info_get_handler(httpd_req_t* req) {
     cJSON_AddStringToObject(root, "ip_ap", (char*)global_data.wifi_ap_ip);
     cJSON_AddNumberToObject(root, "ap_clients", global_data.wifi_ap_clients);
     cJSON_AddNumberToObject(root, "wifi_rssi", global_data.wifi_rssi);
+    cJSON_AddBoolToObject(root, "wifi_is_station", global_data.wifi_is_station);
+    cJSON_AddBoolToObject(root, "wifi_is_softap", global_data.wifi_is_softap);
 
     // Firmware Info & UID
     const esp_app_desc_t* app = esp_app_get_description();
