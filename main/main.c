@@ -1,26 +1,23 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "cJSON.h"
+#include "cryptoservice.h"
+#include "dht20.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_sleep.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "nvs_flash.h"
-
-// Project Components
-#include "cJSON.h"
-#include "sdservice.h"
-#include "shared.h"
-#include "webservice.h"
-#include "wifi.h"
-
-// Peripherals
-#include "dht20.h"
 #include "led.h"
 #include "logger.h"
 #include "mqtt_app.h"
+#include "nvs_flash.h"
+#include "sdservice.h"
+#include "shared.h"
 #include "tft.h"
+#include "webservice.h"
+#include "wifi.h"
 
 #define USER_CONFIG_PATH "/sdcard/www/config.json"
 #define DEFAULT_CONFIG_PATH "/sdcard/default_config.json"
@@ -87,29 +84,63 @@ static bool process_config_file(char* ssid_out,
     // Only runs if the caller provided valid buffers (Boot time)
     if (ssid_out != NULL && pass_out != NULL) {
         cJSON* j_ssid = cJSON_GetObjectItem(root, "wifi_ssid");
-        cJSON* j_pass = cJSON_GetObjectItem(root, "wifi_pass");
+
+        // Campos Criptografados
+        cJSON* j_iv = cJSON_GetObjectItem(root, "wifi_iv");
+        cJSON* j_pass_enc = cJSON_GetObjectItem(root, "wifi_pass_enc");
+
+        // Campo Legado (Texto Plano)
+        cJSON* j_pass_plain = cJSON_GetObjectItem(root, "wifi_pass");
 
         if (cJSON_IsString(j_ssid) && j_ssid->valuestring != NULL) {
             strlcpy(ssid_out, j_ssid->valuestring, ssid_len);
 
-            if (cJSON_IsString(j_pass) && j_pass->valuestring != NULL) {
-                strlcpy(pass_out, j_pass->valuestring, pass_len);
+            // Tenta Modo Seguro Primeiro
+            if (cJSON_IsString(j_iv) && cJSON_IsString(j_pass_enc)) {
+                uint8_t iv_bytes[16];
+                uint8_t enc_bytes[128];
+                uint8_t plain_bytes[128];
+
+                crypto_hex_to_bytes(j_iv->valuestring, iv_bytes);
+                crypto_hex_to_bytes(j_pass_enc->valuestring, enc_bytes);
+
+                // Decifra
+                int len =
+                    crypto_aes_decrypt(iv_bytes,
+                                       enc_bytes,
+                                       strlen(j_pass_enc->valuestring) / 2,
+                                       plain_bytes);
+
+                if (len > 0) {
+                    strlcpy(pass_out, (char*)plain_bytes, pass_len);
+                    ESP_LOGI(TAG_CONFIG, "Senha Wi-Fi decifrada com sucesso.");
+                } else {
+                    ESP_LOGE(TAG_CONFIG, "Falha ao decifrar senha Wi-Fi!");
+                }
+            }
+            // Fallback para Modo Inseguro (se user editou o arquivo
+            // manualmente)
+            else if (cJSON_IsString(j_pass_plain)) {
+                strlcpy(pass_out, j_pass_plain->valuestring, pass_len);
+                ESP_LOGW(TAG_CONFIG,
+                         "Usando senha Wi-Fi em texto plano (Inseguro).");
             }
         }
     }
 
-    // Cleanup
+    // --- CLEANUP ---
+    // Importante: Liberar memória em TODOS os casos (Boot ou Runtime)
     cJSON_Delete(root);
     free(json_buf);
 
-    // Returns true if file read was successful
     return true;
-}
+} 
 
 /* ==========================================================================
    TASK: Runtime Configuration
    Waits for WebServer notification -> Reloads Globals -> Sleeps
-   ========================================================================== */
+   ==========================================================================
+ */
 static void config_task(void* pvParameters) {
     (void)pvParameters;
 
@@ -130,7 +161,8 @@ static void config_task(void* pvParameters) {
 
 /* ==========================================================================
    MAIN APPLICATION
-   ========================================================================== */
+   ==========================================================================
+ */
 void app_main(void) {
     ESP_ERROR_CHECK(init_led());
 
@@ -169,7 +201,8 @@ void app_main(void) {
 
     ESP_LOGI(TAG, "Processing Configuration...");
 
-    // CALL SHARED LOGIC: Pass buffers because we NEED credentials now (Boot)
+    // CALL SHARED LOGIC: Pass buffers because we NEED credentials now
+    // (Boot)
     if (process_config_file(ssid, sizeof(ssid), pass, sizeof(pass))) {
         // If we got an SSID from the JSON, try to connect
         if (strlen(ssid) > 0) {
@@ -227,20 +260,22 @@ void app_main(void) {
             esp_netif_get_ip_info(netif, &ip_info);
 
             // Log Bonito no Terminal
-            ESP_LOGI(TAG, "=================================================");
-            ESP_LOGI(TAG, " DASHBOARD: https://" IPSTR, IP2STR(&ip_info.ip));
-            ESP_LOGI(TAG, "=================================================");
-
-            // Atualiza a msg de status global (para o display/sensor)
-            // snprintf((char*)global_data.status_msg,
-            //          sizeof(global_data.status_msg),
-            //          "IP: " IPSTR,
-            //          IP2STR(&ip_info.ip));
+            ESP_LOGI(TAG,
+                     "=================================================");
+            ESP_LOGI(
+                TAG, " DASHBOARD: https://" IPSTR, IP2STR(&ip_info.ip));
+            ESP_LOGI(TAG,
+                     "=================================================");
         }
     }
 
     // Create the task responsible for future reloads
-    xTaskCreate(config_task, "config_task", 4096, NULL, 5, (TaskHandle_t *)&config_task_handle);
+    xTaskCreate(config_task,
+                "config_task",
+                4096,
+                NULL,
+                5,
+                (TaskHandle_t*)&config_task_handle);
 
     // Inicializa tudo (Display + Backlight)
     ESP_ERROR_CHECK(tft_init());

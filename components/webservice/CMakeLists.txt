@@ -10,5 +10,6 @@ idf_component_register(
         vfs
         app_update
         esp_wifi
+        cryptoservice
     EMBED_TXTFILES "certs/cacert.pem" "certs/prvtkey.pem"
 )

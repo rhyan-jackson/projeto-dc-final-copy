@@ -1,6 +1,7 @@
 {
-    "wifi_ssid": "MinhaCasa_2G",
-    "wifi_pass": "senha12345",
-    "nome_dispositivo": "Monitor_Sala",
-    "sensor_period_s": 300
+    "wifi_ssid": "Amigos Engenheiros - SoftAP",
+    "wifi_iv": "a1b2c3d4e5f600112233445566778899",
+    "wifi_pass_enc": "f0e1d2c3b4a5... (sequência longa hexadecimal) ...",
+    "nome_dispositivo": "ESP32-Vigilante",
+    "sensor_period_s": 20
 }
