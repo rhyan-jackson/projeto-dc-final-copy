@@ -8,9 +8,9 @@
 #include "driver/spi_common.h"
 #include "esp_log.h"
 #include "esp_vfs_fat.h"
+#include "led.h"
 #include "sdkconfig.h"
 #include "sdmmc_cmd.h"
-#include "led.h" // ADICIONADO: Integração com LED
 
 static const char* TAG = "sdcard";
 #define SD_MOUNT_POINT "/sdcard"
@@ -22,9 +22,8 @@ static const char* TAG = "sdcard";
 
 static sdmmc_card_t* s_card = NULL;
 static bool s_mounted = false;
-static spi_host_device_t s_host_slot = SPI2_HOST;  // Default safe value
+static spi_host_device_t s_host_slot = SPI2_HOST;
 
-// Optional: log SPI pins used
 #ifdef CONFIG_SD_DEBUG_PINS
 static void sdcard_log_pins(void) {
     ESP_LOGI(TAG,
@@ -47,17 +46,18 @@ esp_err_t sdcard_init(void) {
 
     ESP_LOGI(TAG, "Tentando inicializar SD card (SPI mode)...");
 
-    // Mount configuration
+    // 1. Configuração de Montagem
     esp_vfs_fat_sdmmc_mount_config_t mount_config = {0};
     mount_config.format_if_mount_failed = false;
-    mount_config.max_files = 10;
+    mount_config.max_files = 5;
     mount_config.allocation_unit_size = 16 * 1024;
 
-    // SDSPI host configuration
+    // 2. Configuração do Host
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     s_host_slot = host.slot;
+    host.max_freq_khz = 4000;  // 4MHz para estabilidade (TFT também usa isto)
 
-    // SPI bus configuration
+    // 3. Configuração do Bus SPI
     spi_bus_config_t bus_cfg = {0};
     bus_cfg.mosi_io_num = SD_PIN_MOSI;
     bus_cfg.miso_io_num = SD_PIN_MISO;
@@ -66,36 +66,45 @@ esp_err_t sdcard_init(void) {
     bus_cfg.quadhd_io_num = -1;
     bus_cfg.max_transfer_sz = 4000;
 
-    // Initialize SPI Bus
+    // --- CORREÇÃO CRÍTICA PARA BARRAMENTO PARTILHADO ---
+    // Tentamos inicializar o bus.
     esp_err_t ret =
         spi_bus_initialize(s_host_slot, &bus_cfg, SDSPI_DEFAULT_DMA);
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "Falha SPI Bus Init: %s", esp_err_to_name(ret));
-        // [LED] Falha crítica de hardware
-        led_report_state(LED_STATE_ERROR); 
-        return ret;
-    }
 
-    // SD-over-SPI device configuration
+    if (ret != ESP_OK) {
+        if (ret == ESP_ERR_INVALID_STATE) {
+            // ISSO É BOM! Significa que o TFT já inicializou o bus.
+            // Apenas logamos como Debug e seguimos em frente.
+            ESP_LOGD(TAG,
+                     "SPI Bus já inicializado (partilhado com TFT). "
+                     "Prosseguindo...");
+        } else {
+            // Erro real (ex: pinos inválidos)
+            ESP_LOGE(TAG, "Falha SPI Bus Init: %s", esp_err_to_name(ret));
+            led_report_state(LED_STATE_ERROR);
+            return ret;
+        }
+    }
+    // ----------------------------------------------------
+
+    // 4. Configuração do Slot
     sdspi_device_config_t slot_config = SDSPI_DEVICE_CONFIG_DEFAULT();
     slot_config.gpio_cs = SD_PIN_CS;
     slot_config.host_id = s_host_slot;
 
-    // Mount FAT filesystem
+    // Tenta montar
     ret = esp_vfs_fat_sdspi_mount(
         SD_MOUNT_POINT, &host, &slot_config, &mount_config, &s_card);
+
     if (ret != ESP_OK) {
-        // Se falhar a montagem, o driver SPI fica "preso" se não o libertarmos
-        ESP_LOGW(TAG,
-                 "Falha Mount: %s. Libertando SPI bus...",
-                 esp_err_to_name(ret));
-        spi_bus_free(s_host_slot);
-        
-        // [LED] Falha de montagem (Cartão ausente ou corrompido no boot)
-        // NOTA: Se for esperado que arranque sem cartão, pode remover este report.
-        // Mas para debug é útil saber que falhou o init.
+        ESP_LOGW(TAG, "Falha Mount: %s.", esp_err_to_name(ret));
+
+        // --- CORREÇÃO: NÃO LIBERTAR BUS ---
+        // Se falhar a montagem, NÃO chamamos spi_bus_free()
+        // porque o TFT precisa do bus vivo.
+        // spi_bus_free(s_host_slot); <--- REMOVIDO
+
         led_report_state(LED_STATE_ERROR);
-        
         return ret;
     }
 
@@ -107,8 +116,6 @@ esp_err_t sdcard_init(void) {
 
 esp_err_t sdcard_deinit(void) {
     if (!s_mounted) {
-        // As vezes queremos chamar deinit só para limpar o driver SPI, mesmo
-        // que não montado mas aqui assumimos fluxo padrão.
         return ESP_OK;
     }
 
@@ -117,8 +124,9 @@ esp_err_t sdcard_deinit(void) {
     // Tenta desmontar filesystem
     esp_err_t ret = esp_vfs_fat_sdcard_unmount(SD_MOUNT_POINT, s_card);
 
-    // Liberta o bus independentemente do resultado do unmount
-    spi_bus_free(s_host_slot);
+    // --- CORREÇÃO: NÃO LIBERTAR BUS ---
+    // spi_bus_free(s_host_slot); <--- REMOVIDO
+    // Mantemos o bus ativo para o TFT
 
     s_card = NULL;
     s_mounted = false;
@@ -146,7 +154,6 @@ esp_err_t sdcard_write_text(const char* path, const char* text, bool append) {
     size_t len = strlen(text);
     size_t written = fwrite(text, 1, len, f);
 
-    // Tenta fechar e verifica se houve erro no flush para o disco
     if (fclose(f) != 0) {
         ESP_LOGE(TAG,
                  "Falha no flush/close do arquivo '%s' (errno=%d)",
@@ -174,12 +181,9 @@ esp_err_t sdcard_write_line(const char* path, const char* line) {
 
     int res = fprintf(f, "%s\n", line);
 
-    // Verifica explicitamente se o fclose conseguiu escrever no cartão
     if (fclose(f) != 0) {
-        // Log reduzido para Debug ou Info para evitar spam excessivo,
-        // pois o sdservice vai tratar isso.
         ESP_LOGD(TAG, "Falha ao gravar no SD (Cartão removido?)");
-        return ESP_FAIL;  // <--- GATILHO CRÍTICO PARA O SDSERVICE
+        return ESP_FAIL;
     }
 
     if (res < 0) {
@@ -190,7 +194,6 @@ esp_err_t sdcard_write_line(const char* path, const char* line) {
 
 esp_err_t sdcard_read_file(const char* path, char* buffer, size_t buffer_size) {
     if (!s_mounted) {
-        // Log reduzido para evitar spam se o service já tratou isso
         return ESP_ERR_INVALID_STATE;
     }
 
@@ -202,7 +205,7 @@ esp_err_t sdcard_read_file(const char* path, char* buffer, size_t buffer_size) {
     if (f == NULL) {
         if (errno == ENOENT) {
             ESP_LOGW(TAG, "Arquivo nao encontrado: %s", path);
-            return ESP_ERR_NOT_FOUND;  // Erro específico do ESP-IDF
+            return ESP_ERR_NOT_FOUND;
         }
 
         ESP_LOGE(TAG, "Falha fopen read '%s' (errno=%d)", path, errno);
