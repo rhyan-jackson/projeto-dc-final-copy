@@ -1,12 +1,12 @@
 const API_CONFIG = 'config.json';
 const API_SYSTEM = '/api/system';
 const SAVE_URL = '/save';
+const DELETE_URL = '/api/delete';
 
 // Mapeamento: Chave JSON <-> ID HTML do Input
 const FIELD_MAP = {
     'wifi_ssid': 'wifi_ssid',
     'wifi_pass': 'wifi_pass',
-    'nome_dispositivo': 'nome_dispositivo',
     'sensor_period_s': 'sensor_period_s'
 };
 
@@ -38,13 +38,21 @@ async function atualizarSistema() {
         updateText('wifi-rssi', (data.wifi_rssi) ? data.wifi_rssi + ' dBm' : 'N/A');
         
         const wifiBadge = document.getElementById('wifi-badge');
+        const btnReset = document.getElementById('btn-reset');
+
         // LÓGICA ATUALIZADA: Usa o flag exato do sistema
         if (data.wifi_is_station) {
             wifiBadge.innerText = "Ligado";
             wifiBadge.className = "badge badge-success";
+            
+            // MOSTRAR BOTÃO SE ESTIVER EM STATION
+            if (btnReset) btnReset.style.display = 'inline-block'; 
         } else {
             wifiBadge.innerText = "Desligado";
             wifiBadge.className = "badge badge-danger";
+
+            // ESCONDER BOTÃO SE NÃO ESTIVER EM STATION
+            if (btnReset) btnReset.style.display = 'none';
         }
 
         // 3. SoftAP
@@ -52,14 +60,13 @@ async function atualizarSistema() {
         updateText('ap-clients', data.ap_clients !== undefined ? data.ap_clients : 0);
 
         const apBadge = document.getElementById('ap-badge');
-        // LÓGICA ATUALIZADA: Usa o flag exato do sistema
         if (apBadge) {
             if (data.wifi_is_softap) {
                 apBadge.innerText = "Ativo";
                 apBadge.className = "badge badge-success";
             } else {
                 apBadge.innerText = "Inativo";
-                apBadge.className = "badge badge-secondary"; // Cinzento se inativo
+                apBadge.className = "badge badge-secondary";
             }
         }
 
@@ -88,7 +95,6 @@ async function atualizarSistema() {
         if (data.sd_mounted) {
             sdBadge.innerText = "Montado";
             sdBadge.className = "badge badge-success";
-            // Backend envia MB, convertemos para GB para ficar bonito
             const freeGB = (data.sd_free_mb / 1024).toFixed(2);
             updateText('sd-free', freeGB + ' GB');
             updateText('sd-logs', data.sd_log_entries || 0);
@@ -107,8 +113,10 @@ async function atualizarSistema() {
         if (data.temperatura !== undefined) updateText('temp-value', data.temperatura.toFixed(1) + '°C');
         if (data.humidade !== undefined) updateText('hum-value', data.humidade.toFixed(0) + '%');
         
+        // --- HORA FORMATO 24H ---
         const now = new Date();
-        updateText('last-update', now.toLocaleTimeString());
+        // Usamos 'pt-PT' para garantir formato 24h (HH:mm:ss)
+        updateText('last-update', now.toLocaleTimeString('pt-PT'));
 
     } catch (e) {
         console.log("Erro polling:", e);
@@ -177,8 +185,43 @@ async function saveConfig() {
     }
 }
 
-function resetConfig() {
-    if(confirm("Recarregar valores?")) carregarConfig();
+async function resetConfig() {
+    const targetPath = '/sdcard/www/config.json';
+
+    if (!confirm("ATENÇÃO: Isto irá apagar as configurações e voltar aos padrões de fábrica no próximo reinício. Continuar?")) {
+        return;
+    }
+
+    const btn = document.getElementById('btn-reset');
+    if (btn) {
+        btn.disabled = true;
+        btn.innerText = "A apagar...";
+    }
+
+    try {
+        const url = `${DELETE_URL}?path=${encodeURIComponent(targetPath)}`;
+
+        const res = await fetch(url, {
+            method: 'DELETE'
+        });
+
+        if (res.ok) {
+            alert("Configuração apagada! O sistema está a reiniciar...");
+            // Não fazemos reload aqui porque o WiFi vai cair
+        } else if (res.status === 404) {
+            alert("O ficheiro de configuração já não existe.");
+        } else {
+            alert("Erro ao apagar. Código: " + res.status);
+        }
+    } catch (e) {
+        console.error("Erro no pedido:", e);
+        alert("Erro de comunicação.");
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerText = "Apagar Config";
+        }
+    }
 }
 
 function updateText(id, text) {

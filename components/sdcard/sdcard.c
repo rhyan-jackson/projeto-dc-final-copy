@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "driver/spi_common.h"
 #include "esp_log.h"
@@ -216,5 +217,27 @@ esp_err_t sdcard_read_file(const char* path, char* buffer, size_t buffer_size) {
     fclose(f);
 
     buffer[total_read] = '\0';
+    return ESP_OK;
+}
+
+esp_err_t sdcard_delete_file(const char* path) {
+    if (!s_mounted) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (path == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    // unlink retorna 0 em sucesso, -1 em erro (com errno setado)
+    if (unlink(path) != 0) {
+        if (errno == ENOENT) {
+            ESP_LOGW(TAG, "Tentativa de deletar arquivo inexistente: %s", path);
+            return ESP_ERR_NOT_FOUND;
+        }
+        ESP_LOGE(TAG, "Falha ao deletar '%s' (errno=%d)", path, errno);
+        return ESP_FAIL;
+    }
+
+    ESP_LOGI(TAG, "Arquivo deletado: %s", path);
     return ESP_OK;
 }

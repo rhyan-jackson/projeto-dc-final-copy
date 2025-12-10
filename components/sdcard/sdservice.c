@@ -51,7 +51,8 @@ typedef enum {
 typedef enum {
     SD_OP_APPEND_LINE = 1,
     SD_OP_WRITE_FILE,
-    SD_OP_READ_FILE_FULL
+    SD_OP_READ_FILE_FULL,
+    SD_OP_DELETE_FILE
 } sd_op_t;
 
 typedef struct {
@@ -183,9 +184,18 @@ static sd_status_t wrap_read_file(const char* path,
     return SD_STATUS_ERR_IO;
 }
 
+static sd_status_t wrap_delete_file(const char* path) {
+    esp_err_t e = sdcard_delete_file(path);
+    if (e == ESP_OK) return SD_STATUS_OK;
+    if (e == ESP_ERR_NOT_FOUND) return SD_STATUS_ERR_FILE_NOT_FOUND;
+    if (e == ESP_ERR_INVALID_STATE) return SD_STATUS_ERR_NOT_MOUNTED;
+    return SD_STATUS_ERR_IO;
+}
+
 /* =========================================================
  * Main Logic
  * ========================================================= */
+
 static void sdtask(void* arg) {
     (void)arg;
     sd_request_t req;
@@ -270,6 +280,9 @@ static void sdtask(void* arg) {
                                            req.read_buf,
                                            req.read_buf_size,
                                            &bytes_processed);
+                break;
+            case SD_OP_DELETE_FILE:
+                op_status = wrap_delete_file(req.path);
                 break;
             default:
                 op_status = SD_STATUS_ERR_INVALID_ARG;
@@ -472,4 +485,31 @@ sd_status_t sd_close_sync(sd_file_handle_t handle) {
     if (s_sd_mutex) xSemaphoreGive(s_sd_mutex);
 
     return SD_STATUS_OK;
+}
+
+sd_status_t sd_delete_file_sync(const char* path) {
+    if (!s_sd_queue) return SD_STATUS_ERR_INTERNAL;
+    if (s_state == SD_SVC_STATE_ERROR) return SD_STATUS_ERR_NOT_MOUNTED;
+
+    sd_response_t resp = {0};
+    
+    // Prepara a requisição
+    sd_request_t req = {
+        .op = SD_OP_DELETE_FILE,
+        .path = path,
+        .reply_task = xTaskGetCurrentTaskHandle(), // Importante para Sync
+        .reply_out = &resp
+    };
+
+    // Envia para a fila
+    if (xQueueSend(s_sd_queue, &req, portMAX_DELAY) != pdTRUE) {
+        return SD_STATUS_ERR_BUSY;
+    }
+
+    // Espera a task do SD processar e avisar
+    if (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) == 0) {
+        return SD_STATUS_ERR_TIMEOUT;
+    }
+
+    return resp.status;
 }

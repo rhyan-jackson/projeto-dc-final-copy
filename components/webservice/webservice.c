@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/param.h>
+#include <ctype.h>
 
 #include "cJSON.h"
 #include "cryptoservice.h"
@@ -336,6 +337,71 @@ static esp_err_t data_post_handler(httpd_req_t* req) {
 }
 
 /* ==========================================================================
+   HANDLER DELETE: Limpo e com Auto-Reboot
+   ========================================================================== */
+static esp_err_t file_delete_handler(httpd_req_t* req) {
+    char query_buf[512];
+    char filepath_encoded[256];
+    char filepath[256];
+
+    // 1. Verificações de Input
+    size_t query_len = httpd_req_get_url_query_len(req) + 1;
+    
+    if (query_len <= 1 || query_len > sizeof(query_buf)) {
+        httpd_resp_send_500(req);
+        return ESP_FAIL;
+    }
+
+    if (httpd_req_get_url_query_str(req, query_buf, query_len) != ESP_OK) {
+        httpd_resp_send_500(req);
+        return ESP_FAIL;
+    }
+
+    if (httpd_query_key_value(query_buf, "path", filepath_encoded, sizeof(filepath_encoded)) != ESP_OK) {
+        httpd_resp_send_500(req);
+        return ESP_FAIL;
+    }
+
+    // 2. URL DECODE (Transformar %2F em /)
+    int i = 0, j = 0;
+    while (filepath_encoded[i] && j < sizeof(filepath) - 1) {
+        if (filepath_encoded[i] == '%' && isxdigit((int)filepath_encoded[i+1]) && isxdigit((int)filepath_encoded[i+2])) {
+            char hex[3] = { filepath_encoded[i+1], filepath_encoded[i+2], 0 };
+            filepath[j++] = (char)strtol(hex, NULL, 16);
+            i += 3;
+        } else if (filepath_encoded[i] == '+') {
+            filepath[j++] = ' ';
+            i++;
+        } else {
+            filepath[j++] = filepath_encoded[i++];
+        }
+    }
+    filepath[j] = '\0';
+
+    // 3. Executar Delete
+    sd_status_t status = sd_delete_file_sync(filepath);
+
+    // 4. Verificar Sucesso (Apagado ou Já Inexistente)
+    if (status == SD_STATUS_OK || status == SD_STATUS_ERR_FILE_NOT_FOUND) {
+        
+        ESP_LOGW(TAG, "Configuracao apagada ('%s'). Reiniciando sistema...", filepath);
+        
+        // Envia resposta ao browser antes de morrer
+        httpd_resp_send(req, "Deleted. Rebooting...", HTTPD_RESP_USE_STRLEN);
+
+        // Aguarda 1 segundo para garantir que a resposta HTTP sai da rede
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        // Reinicia o ESP32
+        esp_restart();
+    } 
+    
+    // Erro real
+    ESP_LOGE(TAG, "Falha ao apagar ficheiro. Status: %d", status);
+    httpd_resp_send_500(req);
+    return ESP_FAIL;
+}
+/* ==========================================================================
    SERVER INIT
    ========================================================================== */
 httpd_handle_t start_webserver(void) {
@@ -361,6 +427,14 @@ httpd_handle_t start_webserver(void) {
                                 .handler = data_post_handler,
                                 .user_ctx = NULL};
         httpd_register_uri_handler(server, &post_uri);
+
+        httpd_uri_t delete_uri = {
+            .uri = "/api/delete",
+            .method = HTTP_DELETE,
+            .handler = file_delete_handler,
+            .user_ctx = NULL
+        };
+        httpd_register_uri_handler(server, &delete_uri);
 
         httpd_uri_t get_uri = {.uri = "/*",
                                .method = HTTP_GET,
