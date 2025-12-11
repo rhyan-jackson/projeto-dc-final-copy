@@ -6,6 +6,7 @@
 #include "dht20.h"
 #include "esp_log.h"
 #include "esp_netif.h"
+#include "esp_pm.h"
 #include "esp_sleep.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -16,6 +17,7 @@
 #include "sdservice.h"
 #include "shared.h"
 #include "tft.h"
+#include "uart.h"
 #include "webservice.h"
 #include "wifi.h"
 
@@ -134,7 +136,7 @@ static bool process_config_file(char* ssid_out,
     free(json_buf);
 
     return true;
-} 
+}
 
 /* ==========================================================================
    TASK: Runtime Configuration
@@ -184,6 +186,16 @@ void app_main(void) {
 
     // 2. Foundation Init
     ESP_ERROR_CHECK(nvs_flash_init());
+
+#if CONFIG_PM_ENABLE
+    esp_pm_config_t pm_config = {
+        .max_freq_mhz = 160,  // ou 80, 240
+        .min_freq_mhz = 40,   // Mínimo seguro para o seu cristal
+        .light_sleep_enable = true};
+    ESP_ERROR_CHECK(esp_pm_configure(&pm_config));
+#endif
+
+    ESP_ERROR_CHECK(uart_console_init());
 
     ESP_LOGI(TAG, "Starting SD Service...");
     if (sd_service_init() != ESP_OK) {
@@ -260,12 +272,9 @@ void app_main(void) {
             esp_netif_get_ip_info(netif, &ip_info);
 
             // Log Bonito no Terminal
-            ESP_LOGI(TAG,
-                     "=================================================");
-            ESP_LOGI(
-                TAG, " DASHBOARD: https://" IPSTR, IP2STR(&ip_info.ip));
-            ESP_LOGI(TAG,
-                     "=================================================");
+            ESP_LOGI(TAG, "=================================================");
+            ESP_LOGI(TAG, " DASHBOARD: https://" IPSTR, IP2STR(&ip_info.ip));
+            ESP_LOGI(TAG, "=================================================");
         }
     }
 
