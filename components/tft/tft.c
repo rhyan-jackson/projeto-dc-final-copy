@@ -36,7 +36,7 @@ static const char* TAG = "TFT_MGR";
 #define TFT_PWM_TIMER LEDC_TIMER_0
 #define TFT_PWM_MODE LEDC_LOW_SPEED_MODE  // Low Speed é melhor para Light Sleep
 #define TFT_PWM_FREQ 5000
-#define TFT_PWM_RES LEDC_TIMER_13_BIT
+#define TFT_PWM_RES LEDC_TIMER_10_BIT
 #define TFT_ADC_CHANNEL ADC_CHANNEL_0
 #define TFT_ADC_UNIT ADC_UNIT_1
 #define TFT_ADC_ATTEN ADC_ATTEN_DB_12
@@ -239,7 +239,7 @@ esp_err_t tft_backlight_init(void) {
                                           .channel = TFT_PWM_CHANNEL,
                                           .intr_type = LEDC_INTR_DISABLE,
                                           .timer_sel = TFT_PWM_TIMER,
-                                          .duty = 4000,
+                                          .duty = 500,
                                           .hpoint = 0};
     ret = ledc_channel_config(&ledc_channel);
     if (ret != ESP_OK) return ret;
