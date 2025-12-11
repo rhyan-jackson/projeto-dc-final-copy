@@ -5,16 +5,15 @@
 #include "esp_pm.h"
 #include "esp_vfs_dev.h"
 
-// Usamos UART0 que é o padrão do ESP32 para log/flash
 #define CONSOLE_UART_NUM UART_NUM_0
 #define CONSOLE_UART_BAUD 115200
-#define CONSOLE_UART_TX_GPIO 1  // Padrão ESP32-C6
-#define CONSOLE_UART_RX_GPIO 3  // Padrão ESP32-C6
+#define CONSOLE_UART_TX_GPIO 1
+#define CONSOLE_UART_RX_GPIO 3
 
 static const char* TAG = "UART_MGR";
 
 esp_err_t uart_console_init(void) {
-    // 1. Configuração Básica
+    // 1. Basic Configuration
     uart_config_t uart_config = {
         .baud_rate = CONSOLE_UART_BAUD,
         .data_bits = UART_DATA_8_BITS,
@@ -22,37 +21,40 @@ esp_err_t uart_console_init(void) {
         .stop_bits = UART_STOP_BITS_1,
         .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
 
-        // [CORREÇÃO ESP32-C6]
-        // Usar XTAL em vez de REF_TICK. O Cristal é estável no Light Sleep.
+        // CRITICAL FIX: Use XTAL instead of Default (APB).
+        // XTAL remains stable during Light Sleep, ensuring log output works
+        // even when the CPU frequency scales down.
         .source_clk = UART_SCLK_XTAL,
     };
 
-    // Tenta instalar. Se falhar, usa o DEFAULT.
+    // Attempt configuration. Fallback to default if XTAL fails.
     if (uart_param_config(CONSOLE_UART_NUM, &uart_config) != ESP_OK) {
-        ESP_LOGW(TAG, "Clock XTAL falhou. Usando DEFAULT.");
+        ESP_LOGW(TAG, "XTAL source failed. Falling back to DEFAULT clock.");
         uart_config.source_clk = UART_SCLK_DEFAULT;
         uart_param_config(CONSOLE_UART_NUM, &uart_config);
     }
 
-    // 2. Definir Pinos
+    // 2. Pin Assignment
     ESP_ERROR_CHECK(uart_set_pin(CONSOLE_UART_NUM,
                                  CONSOLE_UART_TX_GPIO,
                                  CONSOLE_UART_RX_GPIO,
                                  UART_PIN_NO_CHANGE,
                                  UART_PIN_NO_CHANGE));
 
-    // 3. Instalar Driver (Buffer RX necessário)
+    // 3. Driver Installation
+    // We need an RX buffer to handle incoming keystrokes
     ESP_ERROR_CHECK(uart_driver_install(CONSOLE_UART_NUM, 256, 0, 0, NULL, 0));
 
-    // 4. Conectar VFS (Para o printf funcionar com este driver)
+    // 4. VFS Connection
+    // Links stdout/stdin/stderr to this UART driver
     esp_vfs_dev_uart_use_driver(CONSOLE_UART_NUM);
 
-    // 5. Configurar Wakeup (Acordar ao digitar)
-    // No C6, o threshold deve ser ajustado com cuidado.
-    // Tentamos ativar, mas se falhar não é crítico.
+    // 5. Wakeup Configuration
+    // Allows the ESP32 to wake from Light Sleep when the user types in the
+    // console. Threshold is set to 3 edges.
     uart_set_wakeup_threshold(CONSOLE_UART_NUM, 3);
     uart_enable_rx_intr(CONSOLE_UART_NUM);
 
-    ESP_LOGI(TAG, "Console UART configurada para Light Sleep (Fonte: XTAL).");
+    ESP_LOGI(TAG, "Console UART initialized (XTAL Clock Source).");
     return ESP_OK;
 }

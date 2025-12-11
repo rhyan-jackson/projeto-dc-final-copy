@@ -4,11 +4,16 @@
 #include "esp_err.h"
 
 /**
- * @brief Inicializa a UART de consola segura para Light Sleep.
- * * Reconfigura a UART0 para usar a fonte de clock REF_TICK (ou XTAL),
- * permitindo que a CPU entre em Light Sleep (DFS) sem gerar lixo no terminal.
- * Também configura o Wakeup por interrupção na linha RX.
- * * @return esp_err_t ESP_OK em caso de sucesso.
+ * @brief Initializes the Console UART for Safe Light Sleep.
+ *
+ * Reconfigures UART0 to use the XTAL clock source. This is critical
+ * because the default APB clock stops during Light Sleep (DFS), which
+ * would otherwise cause garbage characters on the terminal.
+ *
+ * It also enables Wakeup on RX, allowing the CPU to wake up when keys are
+ * typed.
+ *
+ * @return esp_err_t ESP_OK on success.
  */
 esp_err_t uart_console_init(void);
 

@@ -6,18 +6,18 @@
 
 #include "cJSON.h"
 #include "esp_log.h"
-#include "esp_vfs_fat.h"  // ADICIONADO
+#include "esp_vfs_fat.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
-#include "led.h"  // ADICIONADO
+#include "led.h"
 #include "sdcard.h"
-#include "shared.h"  // ADICIONADO
+#include "shared.h"
 
 static const char* TAG = "sdservice";
 
-extern volatile global_data_t global_data;  // ADICIONADO
+extern volatile global_data_t global_data;
 
 /* ====== Configuration ====== */
 #ifndef SD_SERVICE_QUEUE_LEN
@@ -33,7 +33,7 @@ extern volatile global_data_t global_data;  // ADICIONADO
 #define SD_SERVICE_TASK_NAME "sdtask"
 #endif
 
-/* Logs: 1=drop if full; 0=block briefly */
+/* Flow Control: 1=drop packet if full; 0=block task briefly */
 #ifndef SD_LOG_DROP_ON_FULL
 #define SD_LOG_DROP_ON_FULL 1
 #endif
@@ -55,18 +55,19 @@ typedef enum {
     SD_OP_DELETE_FILE
 } sd_op_t;
 
+// Request structure passed via Queue
 typedef struct {
     sd_op_t op;
     const char* path;
-    const char* line;
-    const void* data;
+    const char* line;  // For Append
+    const void* data;  // For Write
     size_t len;
     bool append;
-    void* read_buf;
+    void* read_buf;  // For Read
     size_t read_buf_size;
 
-    // Sync Mechanism
-    TaskHandle_t reply_task;
+    // Synchronization Mechanism
+    TaskHandle_t reply_task;  // If NULL, operation is Async
     sd_response_t* reply_out;
 } sd_request_t;
 
@@ -82,7 +83,7 @@ static volatile uint32_t s_drop_count = 0;
  * Helpers
  * ========================================================= */
 
-// --- NOVO: CONTA LINHAS LOG ---
+// Helper: Counts newlines in a file to update global stats
 static uint32_t count_log_lines(const char* path) {
     FILE* f = fopen(path, "r");
     if (!f) return 0;
@@ -93,7 +94,7 @@ static uint32_t count_log_lines(const char* path) {
     return lines;
 }
 
-// --- NOVO: ATUALIZA ESPAÇO ---
+// Helper: Queries FATFS for disk usage
 static void update_sd_global_info(void) {
     uint64_t total = 0, free = 0;
     if (esp_vfs_fat_info("/sdcard", &total, &free) == ESP_OK) {
@@ -132,6 +133,7 @@ const char* sd_status_str(sd_status_t s) {
     }
 }
 
+// Helper: Notifies the calling task that the operation is done
 static void sd_complete(const sd_request_t* req, sd_status_t st, size_t bytes) {
     if (req->reply_out) {
         req->reply_out->status = st;
@@ -142,16 +144,8 @@ static void sd_complete(const sd_request_t* req, sd_status_t st, size_t bytes) {
     }
 }
 
-static void set_global_log_mute(bool mute) {
-    if (mute) {
-        esp_log_level_set("*", ESP_LOG_NONE);
-    } else {
-        esp_log_level_set("*", ESP_LOG_INFO);
-    }
-}
-
 /* =========================================================
- * Wrappers
+ * Low-Level Wrappers (Translate ESP errors to SD Status)
  * ========================================================= */
 static sd_status_t wrap_append_line(const char* path, const char* line) {
     esp_err_t e = sdcard_write_line(path, line);
@@ -193,7 +187,7 @@ static sd_status_t wrap_delete_file(const char* path) {
 }
 
 /* =========================================================
- * Main Logic
+ * Main Logic: Background Worker Task
  * ========================================================= */
 
 static void sdtask(void* arg) {
@@ -201,58 +195,58 @@ static void sdtask(void* arg) {
     sd_request_t req;
     sd_request_t temp_req;
 
+    // 1. Initial Mount Attempt
     xSemaphoreTake(s_sd_mutex, portMAX_DELAY);
-
-    ESP_LOGI(TAG, "Task SD iniciada. Tentando montagem inicial...");
+    ESP_LOGI(TAG, "SD Task Started. Attempting initial mount...");
 
     esp_err_t init_res = sdcard_init();
 
     if (init_res == ESP_OK) {
-        ESP_LOGI(TAG, "Montagem inicial: SUCESSO.");
+        ESP_LOGI(TAG, "Mount Success.");
         s_state = SD_SVC_STATE_READY;
-        led_report_state(LED_STATE_NORMAL);  // LED
-        update_sd_global_info();             // GLOBAL
-        global_data.sd_log_entries =
-            count_log_lines("/sdcard/sensor.log");  // CONTA
+        led_report_state(LED_STATE_NORMAL);
+        update_sd_global_info();
+        global_data.sd_log_entries = count_log_lines("/sdcard/sensor.log");
     } else {
         ESP_LOGE(TAG,
-                 "Montagem inicial: FALHA (%s). Loop de recuperacao.",
+                 "Mount Failed (%s). Entering recovery loop.",
                  esp_err_to_name(init_res));
         s_state = SD_SVC_STATE_ERROR;
-        led_report_state(LED_STATE_ERROR);  // LED
-        global_data.sd_mounted = false;     // GLOBAL
+        led_report_state(LED_STATE_ERROR);
+        global_data.sd_mounted = false;
     }
-
     xSemaphoreGive(s_sd_mutex);
 
+    // 2. Main Event Loop
     while (1) {
-        // --- FASE 1: RECOVERY ---
+        // --- PHASE A: RECOVERY ---
+        // If in error state, try to remount every 2 seconds
         if (s_state == SD_SVC_STATE_ERROR) {
             vTaskDelay(pdMS_TO_TICKS(2000));
 
             xSemaphoreTake(s_sd_mutex, portMAX_DELAY);
-
-            // set_global_log_mute(true);
             esp_err_t rec_res = sdcard_init();
-            // set_global_log_mute(false);
 
             if (rec_res == ESP_OK) {
-                ESP_LOGI(TAG, "SD Card Recuperado. Processando fila.");
+                ESP_LOGI(TAG, "SD Card Recovered. Resuming queue processing.");
                 s_state = SD_SVC_STATE_READY;
-                led_report_state(LED_STATE_NORMAL);  // LED
-                update_sd_global_info();             // GLOBAL
+                led_report_state(LED_STATE_NORMAL);
+                update_sd_global_info();
                 global_data.sd_log_entries =
                     count_log_lines("/sdcard/sensor.log");
             } else {
-                led_report_state(LED_STATE_ERROR);  // LED
+                led_report_state(LED_STATE_ERROR);
                 global_data.sd_mounted = false;
             }
 
             xSemaphoreGive(s_sd_mutex);
-            if (s_state == SD_SVC_STATE_ERROR) continue;
+            if (s_state == SD_SVC_STATE_ERROR)
+                continue;  // Loop again if still failing
         }
 
-        // --- FASE 2: PEEK & PROCESS ---
+        // --- PHASE B: PEEK & PROCESS ---
+        // We peek first to keep the data in queue until we are sure we can
+        // process it
         if (xQueuePeek(s_sd_queue, &req, portMAX_DELAY) != pdTRUE) {
             continue;
         }
@@ -265,7 +259,6 @@ static void sdtask(void* arg) {
         switch (req.op) {
             case SD_OP_APPEND_LINE:
                 op_status = wrap_append_line(req.path, req.line);
-                // NOVO: Conta linhas
                 if (op_status == SD_STATUS_OK &&
                     strstr(req.path, "sensor.log")) {
                     global_data.sd_log_entries++;
@@ -289,23 +282,29 @@ static void sdtask(void* arg) {
                 break;
         }
 
-        /* --- FASE 3: COMPLETE --- */
+        // --- PHASE C: COMPLETE & NOTIFY ---
         bool is_critical_error = (op_status == SD_STATUS_ERR_IO ||
                                   op_status == SD_STATUS_ERR_NOT_MOUNTED);
         bool is_sync_req = (req.reply_task != NULL);
 
         if (is_critical_error) {
-            ESP_LOGE(TAG, "Falha IO (SD Removido). Pausando fila.");
+            // If the card was pulled, deinit and go to Error State
+            ESP_LOGE(TAG, "Critical IO Error. Pausing queue.");
             sdcard_deinit();
             s_state = SD_SVC_STATE_ERROR;
-            led_report_state(LED_STATE_ERROR);  // LED
-            global_data.sd_mounted = false;     // GLOBAL
+            led_report_state(LED_STATE_ERROR);
+            global_data.sd_mounted = false;
 
+            // If a task is waiting, release it with error (don't leave it
+            // hanging)
             if (is_sync_req) {
-                xQueueReceive(s_sd_queue, &temp_req, 0);
+                xQueueReceive(s_sd_queue, &temp_req, 0);  // Pop from queue
                 sd_complete(&req, op_status, 0);
             }
+            // For async logs, we leave them in queue to retry later or drop
+            // depending on config
         } else {
+            // Success: Pop from queue and notify caller
             xQueueReceive(s_sd_queue, &temp_req, 0);
             if (is_sync_req) sd_complete(&req, op_status, bytes_processed);
         }
@@ -315,17 +314,19 @@ static void sdtask(void* arg) {
 }
 
 /* =========================================================
- * API
+ * API Implementation
  * ========================================================= */
 
 esp_err_t sd_service_init(void) {
     if (s_sd_queue && s_sdtask_handle) return ESP_OK;
 
+    // Create Queue and Mutex
     s_sd_queue = xQueueCreate(SD_SERVICE_QUEUE_LEN, sizeof(sd_request_t));
     s_sd_mutex = xSemaphoreCreateMutex();
 
     if (!s_sd_queue || !s_sd_mutex) return ESP_ERR_NO_MEM;
 
+    // Pinned to Core 0 usually leaves Core 1 free for Wi-Fi/User logic
     BaseType_t ok = xTaskCreatePinnedToCore(sdtask,
                                             SD_SERVICE_TASK_NAME,
                                             SD_SERVICE_TASK_STACK,
@@ -343,7 +344,7 @@ esp_err_t sd_log_line_async(const char* path, const char* line) {
     sd_request_t req = {.op = SD_OP_APPEND_LINE,
                         .path = path,
                         .line = line,
-                        .reply_task = NULL};
+                        .reply_task = NULL};  // NULL means Async
 
 #if SD_LOG_DROP_ON_FULL
     BaseType_t sent = xQueueSend(s_sd_queue, &req, 0);
@@ -352,20 +353,16 @@ esp_err_t sd_log_line_async(const char* path, const char* line) {
         xQueueSend(s_sd_queue, &req, pdMS_TO_TICKS(SD_LOG_ENQUEUE_BLOCK_MS));
 #endif
 
-    // --- LOGICA DE DETEÇÃO DE PERDA ---
+    // Drop Detection logic
     if (sent != pdTRUE) {
         s_drop_count++;
-
-        // Loga apenas na 1ª vez, e depois a cada 10 perdas para não inundar o
-        // terminal
+        // Limit logs to avoid flooding UART
         if (s_drop_count == 1 || s_drop_count % 10 == 0) {
             ESP_LOGW(TAG,
-                     "QUEUE CHEIA! Dados descartados. Total perdidos: %lu "
-                     "(Path: %s)",
+                     "QUEUE FULL! Dropping data. Total dropped: %lu (Path: %s)",
                      (unsigned long)s_drop_count,
                      path);
         }
-
         return ESP_ERR_TIMEOUT;
     }
 
@@ -384,6 +381,7 @@ sd_status_t sd_write_file_sync(const char* path,
     sd_response_t local_resp = {0};
     sd_response_t* resp = out ? out : &local_resp;
 
+    // Construct request with reference to current task
     sd_request_t req = {.op = SD_OP_WRITE_FILE,
                         .path = path,
                         .data = data,
@@ -392,9 +390,11 @@ sd_status_t sd_write_file_sync(const char* path,
                         .reply_task = xTaskGetCurrentTaskHandle(),
                         .reply_out = resp};
 
+    // 1. Send to Queue
     if (xQueueSend(s_sd_queue, &req, portMAX_DELAY) != pdTRUE)
         return SD_STATUS_ERR_BUSY;
 
+    // 2. Block until SD task processes it
     if (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) == 0) {
         return SD_STATUS_ERR_TIMEOUT;
     }
@@ -426,6 +426,7 @@ sd_status_t sd_read_json_sync(const char* path,
 
     if (resp.status != SD_STATUS_OK) return resp.status;
 
+    // Parse logic inside the calling task, not the SD task
     cJSON* root = cJSON_Parse(buf);
     if (!root) return SD_STATUS_ERR_PARSE_JSON;
 
@@ -434,7 +435,7 @@ sd_status_t sd_read_json_sync(const char* path,
 }
 
 /* =========================================================
- * Streaming API
+ * Streaming API (Direct Access protected by Mutex)
  * ========================================================= */
 
 sd_status_t sd_open_read_sync(const char* path, sd_file_handle_t* handle_out) {
@@ -442,6 +443,7 @@ sd_status_t sd_open_read_sync(const char* path, sd_file_handle_t* handle_out) {
 
     if (s_state == SD_SVC_STATE_ERROR) return SD_STATUS_ERR_NOT_MOUNTED;
 
+    // Try to grab mutex to ensure SD task isn't using the bus
     if (xSemaphoreTake(s_sd_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
         return SD_STATUS_ERR_BUSY;
     }
@@ -492,21 +494,16 @@ sd_status_t sd_delete_file_sync(const char* path) {
     if (s_state == SD_SVC_STATE_ERROR) return SD_STATUS_ERR_NOT_MOUNTED;
 
     sd_response_t resp = {0};
-    
-    // Prepara a requisição
-    sd_request_t req = {
-        .op = SD_OP_DELETE_FILE,
-        .path = path,
-        .reply_task = xTaskGetCurrentTaskHandle(), // Importante para Sync
-        .reply_out = &resp
-    };
 
-    // Envia para a fila
+    sd_request_t req = {.op = SD_OP_DELETE_FILE,
+                        .path = path,
+                        .reply_task = xTaskGetCurrentTaskHandle(),
+                        .reply_out = &resp};
+
     if (xQueueSend(s_sd_queue, &req, portMAX_DELAY) != pdTRUE) {
         return SD_STATUS_ERR_BUSY;
     }
 
-    // Espera a task do SD processar e avisar
     if (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) == 0) {
         return SD_STATUS_ERR_TIMEOUT;
     }

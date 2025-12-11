@@ -45,20 +45,20 @@ esp_err_t sdcard_init(void) {
     sdcard_log_pins();
 #endif
 
-    ESP_LOGI(TAG, "Tentando inicializar SD card (SPI mode)...");
+    ESP_LOGI(TAG, "Attempting to mount SD card (SPI mode)...");
 
-    // 1. Configuração de Montagem
+    // 1. Mount Configuration
     esp_vfs_fat_sdmmc_mount_config_t mount_config = {0};
     mount_config.format_if_mount_failed = false;
     mount_config.max_files = 5;
     mount_config.allocation_unit_size = 16 * 1024;
 
-    // 2. Configuração do Host
+    // 2. Host Configuration
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     s_host_slot = host.slot;
-    host.max_freq_khz = 4000;  // 4MHz para estabilidade (TFT também usa isto)
+    host.max_freq_khz = 4000;  // 4MHz is safe for shared SPI with long wires
 
-    // 3. Configuração do Bus SPI
+    // 3. SPI Bus Configuration
     spi_bus_config_t bus_cfg = {0};
     bus_cfg.mosi_io_num = SD_PIN_MOSI;
     bus_cfg.miso_io_num = SD_PIN_MISO;
@@ -67,51 +67,46 @@ esp_err_t sdcard_init(void) {
     bus_cfg.quadhd_io_num = -1;
     bus_cfg.max_transfer_sz = 4000;
 
-    // --- CORREÇÃO CRÍTICA PARA BARRAMENTO PARTILHADO ---
-    // Tentamos inicializar o bus.
+    // CRITICAL: Shared SPI Bus Handling
+    // We attempt to initialize the bus. If it returns ESP_ERR_INVALID_STATE,
+    // it means the TFT driver has already initialized it. This is expected and
+    // fine.
     esp_err_t ret =
         spi_bus_initialize(s_host_slot, &bus_cfg, SDSPI_DEFAULT_DMA);
 
     if (ret != ESP_OK) {
         if (ret == ESP_ERR_INVALID_STATE) {
-            // ISSO É BOM! Significa que o TFT já inicializou o bus.
-            // Apenas logamos como Debug e seguimos em frente.
             ESP_LOGD(TAG,
-                     "SPI Bus já inicializado (partilhado com TFT). "
-                     "Prosseguindo...");
+                     "SPI Bus already active (Shared with TFT). Proceeding...");
         } else {
-            // Erro real (ex: pinos inválidos)
-            ESP_LOGE(TAG, "Falha SPI Bus Init: %s", esp_err_to_name(ret));
+            ESP_LOGE(TAG, "SPI Bus Init Failed: %s", esp_err_to_name(ret));
             led_report_state(LED_STATE_ERROR);
             return ret;
         }
     }
-    // ----------------------------------------------------
 
-    // 4. Configuração do Slot
+    // 4. Device/Slot Configuration
     sdspi_device_config_t slot_config = SDSPI_DEVICE_CONFIG_DEFAULT();
     slot_config.gpio_cs = SD_PIN_CS;
     slot_config.host_id = s_host_slot;
 
-    // Tenta montar
+    // 5. Mount Filesystem
     ret = esp_vfs_fat_sdspi_mount(
         SD_MOUNT_POINT, &host, &slot_config, &mount_config, &s_card);
 
     if (ret != ESP_OK) {
-        ESP_LOGW(TAG, "Falha Mount: %s.", esp_err_to_name(ret));
+        ESP_LOGW(TAG, "Mount Failed: %s.", esp_err_to_name(ret));
 
-        // --- CORREÇÃO: NÃO LIBERTAR BUS ---
-        // Se falhar a montagem, NÃO chamamos spi_bus_free()
-        // porque o TFT precisa do bus vivo.
-        // spi_bus_free(s_host_slot); <--- REMOVIDO
+        // IMPORTANT: Do NOT free the SPI bus here.
+        // The bus might be in use by the TFT. Only the app_main should manage
+        // full teardown.
 
         led_report_state(LED_STATE_ERROR);
         return ret;
     }
 
     s_mounted = true;
-
-    ESP_LOGI(TAG, "SD card montado em %s", SD_MOUNT_POINT);
+    ESP_LOGI(TAG, "SD card mounted at %s", SD_MOUNT_POINT);
     return ESP_OK;
 }
 
@@ -120,19 +115,17 @@ esp_err_t sdcard_deinit(void) {
         return ESP_OK;
     }
 
-    ESP_LOGI(TAG, "Desmontando SD card...");
+    ESP_LOGI(TAG, "Unmounting SD card...");
 
-    // Tenta desmontar filesystem
+    // Only unmount the filesystem layer
     esp_err_t ret = esp_vfs_fat_sdcard_unmount(SD_MOUNT_POINT, s_card);
 
-    // --- CORREÇÃO: NÃO LIBERTAR BUS ---
-    // spi_bus_free(s_host_slot); <--- REMOVIDO
-    // Mantemos o bus ativo para o TFT
+    // NOTE: spi_bus_free() is strictly avoided here to keep TFT alive.
 
     s_card = NULL;
     s_mounted = false;
 
-    ESP_LOGI(TAG, "SD card desmontado.");
+    ESP_LOGI(TAG, "SD card unmounted.");
     return ret;
 }
 
@@ -148,7 +141,7 @@ esp_err_t sdcard_write_text(const char* path, const char* text, bool append) {
     const char* mode = append ? "a" : "w";
     FILE* f = fopen(path, mode);
     if (f == NULL) {
-        ESP_LOGW(TAG, "Falha fopen '%s' (errno=%d)", path, errno);
+        ESP_LOGW(TAG, "fopen failed '%s' (errno=%d)", path, errno);
         return ESP_FAIL;
     }
 
@@ -156,15 +149,12 @@ esp_err_t sdcard_write_text(const char* path, const char* text, bool append) {
     size_t written = fwrite(text, 1, len, f);
 
     if (fclose(f) != 0) {
-        ESP_LOGE(TAG,
-                 "Falha no flush/close do arquivo '%s' (errno=%d)",
-                 path,
-                 errno);
+        ESP_LOGE(TAG, "fclose failed for '%s' (errno=%d)", path, errno);
         return ESP_FAIL;
     }
 
     if (written != len) {
-        ESP_LOGW(TAG, "Short write em '%s'", path);
+        ESP_LOGW(TAG, "Short write on '%s'", path);
         return ESP_FAIL;
     }
     return ESP_OK;
@@ -176,14 +166,14 @@ esp_err_t sdcard_write_line(const char* path, const char* line) {
 
     FILE* f = fopen(path, "a");
     if (f == NULL) {
-        ESP_LOGW(TAG, "Falha fopen '%s' (errno=%d)", path, errno);
+        ESP_LOGW(TAG, "fopen failed '%s' (errno=%d)", path, errno);
         return ESP_FAIL;
     }
 
     int res = fprintf(f, "%s\n", line);
 
     if (fclose(f) != 0) {
-        ESP_LOGD(TAG, "Falha ao gravar no SD (Cartão removido?)");
+        ESP_LOGD(TAG, "Write failed (Card removed?)");
         return ESP_FAIL;
     }
 
@@ -194,22 +184,17 @@ esp_err_t sdcard_write_line(const char* path, const char* line) {
 }
 
 esp_err_t sdcard_read_file(const char* path, char* buffer, size_t buffer_size) {
-    if (!s_mounted) {
-        return ESP_ERR_INVALID_STATE;
-    }
-
-    if (path == NULL || buffer == NULL || buffer_size == 0) {
+    if (!s_mounted) return ESP_ERR_INVALID_STATE;
+    if (path == NULL || buffer == NULL || buffer_size == 0)
         return ESP_ERR_INVALID_ARG;
-    }
 
     FILE* f = fopen(path, "r");
     if (f == NULL) {
         if (errno == ENOENT) {
-            ESP_LOGW(TAG, "Arquivo nao encontrado: %s", path);
+            ESP_LOGW(TAG, "File not found: %s", path);
             return ESP_ERR_NOT_FOUND;
         }
-
-        ESP_LOGE(TAG, "Falha fopen read '%s' (errno=%d)", path, errno);
+        ESP_LOGE(TAG, "fopen read failed '%s' (errno=%d)", path, errno);
         return ESP_FAIL;
     }
 
@@ -221,23 +206,18 @@ esp_err_t sdcard_read_file(const char* path, char* buffer, size_t buffer_size) {
 }
 
 esp_err_t sdcard_delete_file(const char* path) {
-    if (!s_mounted) {
-        return ESP_ERR_INVALID_STATE;
-    }
-    if (path == NULL) {
-        return ESP_ERR_INVALID_ARG;
-    }
+    if (!s_mounted) return ESP_ERR_INVALID_STATE;
+    if (path == NULL) return ESP_ERR_INVALID_ARG;
 
-    // unlink retorna 0 em sucesso, -1 em erro (com errno setado)
     if (unlink(path) != 0) {
         if (errno == ENOENT) {
-            ESP_LOGW(TAG, "Tentativa de deletar arquivo inexistente: %s", path);
+            ESP_LOGW(TAG, "Delete failed, file missing: %s", path);
             return ESP_ERR_NOT_FOUND;
         }
-        ESP_LOGE(TAG, "Falha ao deletar '%s' (errno=%d)", path, errno);
+        ESP_LOGE(TAG, "Delete failed '%s' (errno=%d)", path, errno);
         return ESP_FAIL;
     }
 
-    ESP_LOGI(TAG, "Arquivo deletado: %s", path);
+    ESP_LOGI(TAG, "File deleted: %s", path);
     return ESP_OK;
 }

@@ -12,7 +12,7 @@
 #include "lwip/sys.h"
 #include "shared.h"
 
-// Configurações
+// Configuration Constants
 #define AP_SSID CONFIG_ESP_WIFI_SSID
 #define AP_PASS CONFIG_ESP_WIFI_PASSWORD
 #define AP_CHANNEL CONFIG_ESP_WIFI_CHANNEL
@@ -26,9 +26,9 @@ static volatile int s_wifi_status = WIFI_STATUS_WAITING;
 static volatile int s_retry_num = 0;
 static TaskHandle_t s_caller_task_handle = NULL;
 
-extern volatile global_data_t global_data;  // Acesso Global
+extern volatile global_data_t global_data;
 
-// --- HELPER: Atualiza info do AP ---
+// Helper: Updates the count of clients connected to our AP
 static void update_ap_info(void) {
     wifi_sta_list_t wifi_sta_list;
     wifi_sta_list.num = 0;
@@ -37,7 +37,7 @@ static void update_ap_info(void) {
     }
 }
 
-// --- HELPER: Atualiza RSSI (Sinal) ---
+// Helper: Updates the signal strength (RSSI) when connected as Station
 static void update_rssi(void) {
     wifi_ap_record_t ap_info;
     if (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK) {
@@ -47,11 +47,12 @@ static void update_rssi(void) {
     }
 }
 
+// --- Event Handler ---
 static void event_handler(void* arg,
                           esp_event_base_t event_base,
                           int32_t event_id,
                           void* event_data) {
-    // --- EVENTOS WIFI ---
+    // 1. Wi-Fi Events
     if (event_base == WIFI_EVENT) {
         switch (event_id) {
             case WIFI_EVENT_STA_START:
@@ -62,12 +63,13 @@ static void event_handler(void* arg,
             case WIFI_EVENT_STA_DISCONNECTED:
                 led_report_state(LED_STATE_ERROR);
 
-                // [GLOBAL UPDATE] Desconectado da estação
+                // Clear Global State
                 global_data.wifi_is_station = false;
-                strcpy((char*)global_data.wifi_sta_ip, "0.0.0.0");  // Limpa IP
+                strcpy((char*)global_data.wifi_sta_ip, "0.0.0.0");
                 global_data.wifi_rssi = 0;
 
-                if (s_caller_task_handle != NULL) {  // BOOT
+                // Logic: Retry during boot vs Auto-reconnect during runtime
+                if (s_caller_task_handle != NULL) {  // BOOT PHASE
                     if (s_retry_num < ESP_MAXIMUM_RETRY) {
                         esp_wifi_connect();
                         s_retry_num++;
@@ -77,17 +79,16 @@ static void event_handler(void* arg,
                         vTaskDelay(pdMS_TO_TICKS(5000));
                     } else {
                         s_wifi_status = WIFI_STATUS_FAIL;
-                        xTaskNotifyGive(s_caller_task_handle);
+                        xTaskNotifyGive(s_caller_task_handle);  // Release Main
                     }
-                } else {  // RUNTIME
-                    ESP_LOGW(TAG, "Reconectando...");
+                } else {  // RUNTIME PHASE
+                    ESP_LOGW(TAG, "Connection lost. Reconnecting...");
                     led_report_state(LED_STATE_TRANSMISSION);
                     esp_wifi_connect();
                     vTaskDelay(pdMS_TO_TICKS(2000));
                 }
                 break;
 
-            // Clientes a ligar/desligar do nosso AP
             case WIFI_EVENT_AP_STACONNECTED:
             case WIFI_EVENT_AP_STADISCONNECTED:
                 update_ap_info();
@@ -95,12 +96,12 @@ static void event_handler(void* arg,
         }
     }
 
-    // --- EVENTOS IP ---
+    // 2. IP Events (Successful Connection)
     else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t* event = (ip_event_got_ip_t*)event_data;
-        ESP_LOGI(TAG, "Conectado! IP:" IPSTR, IP2STR(&event->ip_info.ip));
+        ESP_LOGI(TAG, "Connected! IP:" IPSTR, IP2STR(&event->ip_info.ip));
 
-        // [GLOBAL UPDATE] Conectado com sucesso
+        // Update Globals
         global_data.wifi_is_station = true;
         sprintf(
             (char*)global_data.wifi_sta_ip, IPSTR, IP2STR(&event->ip_info.ip));
@@ -111,7 +112,7 @@ static void event_handler(void* arg,
         led_report_state(LED_STATE_NORMAL);
 
         if (s_caller_task_handle != NULL) {
-            xTaskNotifyGive(s_caller_task_handle);
+            xTaskNotifyGive(s_caller_task_handle);  // Release Main
         }
     }
 }
@@ -134,13 +135,11 @@ static void wifi_init_base(void) {
         IP_EVENT, IP_EVENT_STA_GOT_IP, &event_handler, NULL, NULL));
     initialized = true;
 
-    // Inicializa valores globais
+    // Reset Globals
     strcpy((char*)global_data.wifi_sta_ip, "0.0.0.0");
     strcpy((char*)global_data.wifi_ap_ip, "0.0.0.0");
     global_data.wifi_ap_clients = 0;
     global_data.wifi_rssi = 0;
-
-    // Reseta flags (Isto estava a limpar o teu "true" se corresse depois)
     global_data.wifi_is_station = false;
     global_data.wifi_is_softap = false;
 }
@@ -148,16 +147,16 @@ static void wifi_init_base(void) {
 esp_err_t wifi_init_sta(const char* ssid, const char* pass) {
     led_rainbow_stop();
 
-    wifi_init_base();  // 1. Primeiro inicia a base
+    wifi_init_base();
 
-    // 2. DEPOIS define o estado (para garantir que não é sobrescrito)
+    // Reset flags before start
     global_data.wifi_is_softap = false;
-    global_data.wifi_is_station = false;  // Ainda não conectou
+    global_data.wifi_is_station = false;
 
     s_retry_num = 0;
     s_wifi_status = WIFI_STATUS_WAITING;
     s_caller_task_handle = xTaskGetCurrentTaskHandle();
-    ulTaskNotifyTake(pdTRUE, 0);
+    ulTaskNotifyTake(pdTRUE, 0);  // Clear any pending notifications
 
     wifi_config_t wifi_config = {
         .sta = {.threshold.authmode = WIFI_AUTH_WPA2_PSK}};
@@ -170,10 +169,14 @@ esp_err_t wifi_init_sta(const char* ssid, const char* pass) {
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
     ESP_ERROR_CHECK(esp_wifi_start());
 
+    // Enable power saving for DTIM
     esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
 
-    ESP_LOGI(TAG, "Conectando a %s...", ssid);
+    ESP_LOGI(TAG, "Connecting to %s...", ssid);
+
+    // Block here until Connected or Failed
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+
     s_caller_task_handle = NULL;
 
     if (s_wifi_status == WIFI_STATUS_CONNECTED) return ESP_OK;
@@ -183,12 +186,11 @@ esp_err_t wifi_init_sta(const char* ssid, const char* pass) {
 }
 
 void wifi_init_softap(void) {
-    led_rainbow_start();
+    led_rainbow_start();  // AP Mode Visual Indication
 
-    wifi_init_base();  // 1. Primeiro inicia a base
-    esp_wifi_stop();
+    wifi_init_base();
+    esp_wifi_stop();  // Stop any previous mode
 
-    // 2. DEPOIS define que estamos em AP (Crucial ser depois do init_base)
     global_data.wifi_is_softap = true;
     global_data.wifi_is_station = false;
 
@@ -206,8 +208,8 @@ void wifi_init_softap(void) {
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &wifi_config));
     ESP_ERROR_CHECK(esp_wifi_start());
 
-    // Define IP fixo do AP na global
+    // Fixed IP for AP
     strcpy((char*)global_data.wifi_ap_ip, "192.168.4.1");
 
-    ESP_LOGI(TAG, "SoftAP iniciado.");
+    ESP_LOGI(TAG, "SoftAP started.");
 }

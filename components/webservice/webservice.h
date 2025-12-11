@@ -5,13 +5,22 @@
 #include "esp_http_server.h"
 
 /**
- * @brief Inicia o servidor web.
- * @note Assume que o sdservice_init() já foi chamado e o Wi-Fi está conectado/ativo.
+ * @brief Starts the HTTPS web server.
+ *
+ * Initializes the HTTPD server with SSL security context.
+ * Registers handlers for System API, Configuration Saving, and Static File
+ * Serving.
+ *
+ * @note Assumes that the SD card service is initialized (for serving files)
+ * and Wi-Fi is active.
+ *
+ * @return httpd_handle_t Handle to the server instance, or NULL on failure.
  */
 httpd_handle_t start_webserver(void);
 
 /**
- * @brief Para o servidor web.
+ * @brief Stops the web server and frees resources.
+ * @param[in] server The handle of the server to stop.
  */
 void stop_webserver(httpd_handle_t server);
 
